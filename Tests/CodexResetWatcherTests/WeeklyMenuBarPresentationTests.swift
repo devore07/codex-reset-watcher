@@ -15,8 +15,8 @@ final class WeeklyMenuBarPresentationTests: XCTestCase {
             return .codex(windows: [window], capturedAt: now.addingTimeInterval(-age), hasError: error, now: now)
         }
         XCTAssertEqual(presentation().title, "75% | week")
-        XCTAssertEqual(presentation(age: 299).title, "75% | week")
-        for value in [presentation(age: 300), presentation(error: true)] {
+        XCTAssertEqual(presentation(age: 359).title, "75% | week")
+        for value in [presentation(age: 360), presentation(error: true)] {
             XCTAssertEqual(value.title, "75%* | week")
             XCTAssertTrue(value.help.contains("Last updated"))
             XCTAssertTrue(value.help.contains("Last reported"))

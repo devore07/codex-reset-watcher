@@ -54,6 +54,7 @@ struct WeeklyMenuBarPresentation {
 enum UsageFreshness {
     static func isOld(capturedAt: Date?, hasError: Bool, now: Date) -> Bool {
         guard let capturedAt else { return true }
-        return hasError || now.timeIntervalSince(capturedAt) >= 300
+        // One minute past the 5-minute poll, so a reading is not flagged old while its next refresh is in flight.
+        return hasError || now.timeIntervalSince(capturedAt) >= 360
     }
 }
