@@ -214,6 +214,21 @@ final class ClaudeConnectionTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: manager.reportURL.path))
     }
 
+    func testStartupReportDoesNotReplaceValidUsageButMalformedInputDoes() throws {
+        let (manager, configuration, helper) = try fixture()
+        try manager.connect(configurationDirectory: configuration, bundledHelper: helper, version: "2.1.251")
+        let base = Date()
+        try manager.record(statusLine: Data(#"{"rate_limits":{"seven_day":{"used_percentage":40}}}"#.utf8), now: base)
+        try manager.record(statusLine: Data("{}".utf8), now: base.addingTimeInterval(1))
+        let kept = try manager.readReport(now: base.addingTimeInterval(2))
+        XCTAssertEqual(kept.sevenDay?.usedPercentage, 40)
+        XCTAssertEqual(kept.receivedAt, base.timeIntervalSince1970)
+        try manager.record(statusLine: Data(#"{"rate_limits":{"seven_day":{"used_percentage":55}}}"#.utf8), now: base.addingTimeInterval(3))
+        XCTAssertEqual(try manager.readReport(now: base.addingTimeInterval(4)).sevenDay?.usedPercentage, 55)
+        try manager.record(statusLine: Data("broken".utf8), now: base.addingTimeInterval(5))
+        XCTAssertFalse(try manager.readReport(now: base.addingTimeInterval(6)).hasUsage)
+    }
+
     func testMalformedReportIsUnavailableAndDoesNotLeakRawInput() throws {
         let (manager, configuration, helper) = try fixture()
         try manager.connect(configurationDirectory: configuration, bundledHelper: helper, version: "2.1.251")

@@ -135,7 +135,11 @@ public struct ClaudeConnectionManager: Sendable {
             let report =
                 (try? ClaudeUsageReport.fromStatusLine(data, now: now))
                 ?? ClaudeUsageReport(receivedAt: now, fiveHour: nil, sevenDay: nil)
-            if let prior = try? readReport(now: now), prior.receivedAt > report.receivedAt { return }
+            let prior = try? readReport(now: now)
+            if let prior, prior.receivedAt > report.receivedAt { return }
+            // A new session's startup report must not erase another session's valid usage.
+            // Malformed input still replaces it, so a changed feed format surfaces as unavailable.
+            if report.waitingForUsage, !report.hasUsage, prior?.hasUsage == true { return }
             try ClaudePrivateFiles.atomicWrite(try JSONEncoder().encode(report), to: reportURL)
         }
     }

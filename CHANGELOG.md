@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.11.1
+
+- Keep the last valid Claude Code usage when another terminal session starts
+  and sends its first status line before usage is available, instead of
+  replacing it with an empty report and showing a false read error. Malformed
+  status-line input still marks usage unavailable.
+- Stop briefly marking fresh Codex readings as old (`*`) while the next
+  five-minute refresh is still in flight. Readings now count as old after six
+  minutes; failed checks are still marked immediately.
+
 ## v0.11.0
 
 - Add a saved **Show Dock icon** toggle in Settings. Turn it off to hide the
