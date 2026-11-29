@@ -17,7 +17,9 @@ struct ClaudeUsageRows: View {
                     .foregroundStyle(CodexPalette.secondaryText)
             }
             if let report = store.report {
-                windowRow("5-hour limit", window: report.fiveHour, symbol: "clock")
+                if !report.noFiveHourLimit {
+                    windowRow("5-hour limit", window: report.fiveHour, symbol: "clock")
+                }
                 windowRow("Weekly limit", window: report.sevenDay, symbol: "calendar")
                 ForEach(report.fableWeekly) { fable in
                     windowRow("\(fable.model.rawValue) weekly", window: fable.window, symbol: "sparkles")
@@ -27,6 +29,7 @@ struct ClaudeUsageRows: View {
                         "Fable weekly", window: nil, symbol: "sparkles",
                         missingLabel: store.desktopEnabled ? "Not reported by Claude" : "Not supplied by CLI feed")
                 }
+                ClaudeLimitResetRows(store: store, summaryOnly: openDetails != nil)
                 if let receipt = store.receiptLabel {
                     HStack {
                         Text(receipt)
@@ -88,7 +91,7 @@ struct ClaudeDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: CodexStyle.Spacing.section) {
                 Text("Claude subscription usage").font(CodexStyle.Typography.appTitle)
-                Text("Source: \(store.connected ? store.sourceLabel : store.selectedSource.rawValue) · Pro / Max")
+                Text("Source: \(store.connected ? store.sourceLabel : store.selectedSource.rawValue) · Pro / Max / Ultra")
                     .font(CodexStyle.Typography.body)
                     .foregroundStyle(CodexPalette.secondaryText)
                 ClaudeUsageRows(store: store)

@@ -1,8 +1,10 @@
+import AppKit
 import ClaudeUsageCore
 import CommonCrypto
 import CryptoKit
 import Foundation
 import SQLite3
+import SwiftUI
 import XCTest
 
 @testable import CodexResetWatcher
@@ -142,6 +144,101 @@ final class ClaudeDesktopTests: XCTestCase {
         var credentials = try database(extra: "UPDATE cookies SET encrypted_value=X'\(hex)',value='' WHERE name='sessionKey';")
         credentials.password = { _ in Data("test-password".utf8) }
         XCTAssertEqual(try credentials.load().sessionKey, "synthetic-session")
+    }
+
+    func testFiveHourIsHiddenOnlyWhenClaudeConfirmsNoSessionLimit() throws {
+        func report(_ five: String, _ limits: String) throws -> ClaudeUsageReport {
+            try ClaudeDesktopClient.decode(Data("{\(five)\"seven_day\":{\"utilization\":20},\"limits\":\(limits)}".utf8))
+        }
+        let weekly = #"{"kind":"weekly_all","percent":20}"#
+        for five in ["", #""five_hour":null,"#] {
+            let verified = try report(five, "[\(weekly)]")
+            XCTAssertTrue(verified.noFiveHourLimit)
+            XCTAssertFalse(verified.isPartial)
+        }
+        let cases = [
+            ("", "null"), ("", "[]"), ("", "[null,\(weekly)]"), ("", #"[{"kind":"weekly_scoped"}]"#),
+            ("", "[{\"kind\":\"session\",\"percent\":0},\(weekly)]"),
+            (#""five_hour":{"utilization":false},"#, "[\(weekly)]"), (#""five_hour":{"utilization":10},"#, "[\(weekly)]"),
+        ]
+        for (five, limits) in cases {
+            XCTAssertFalse(try report(five, limits).noFiveHourLimit, "\(five) \(limits)")
+        }
+        XCTAssertFalse(ClaudeUsageReport(receivedAt: Date(), fiveHour: nil, sevenDay: nil).noFiveHourLimit)
+    }
+
+    func testLimitResetsAreMinimizedAndUnknownIsNotZero() throws {
+        func decode(_ status: String) -> [ClaudeLimitReset]? {
+            ClaudeLimitReset.decode(Data("{\"cedar_ember\":\(status)}".utf8))
+        }
+        let resets = try XCTUnwrap(
+            decode(
+                #"{"eligible":true,"grants":[{"id":"do-not-store","resets_left":2,"ends_at":"2026-12-10T12:00:00Z","clears":["five_hour","seven_day"]},{"resets_left":1,"ends_at":"2026-12-01T12:00:00.5Z","clears":["five_hour"]},{"resets_left":1,"clears":["seven_day"]},{"resets_left":1,"clears":["five_hour"],"gives_back_weekly":true},{"resets_left":0,"clears":["seven_day"]},{"resets_left":1,"clears":["seven_day"],"paused":true}]}"#
+            ))
+        XCTAssertEqual(resets.map(\.kind), [.fiveHour, .full, .weekly, .fable])
+        XCTAssertEqual(resets.map(\.count), [1, 2, 1, 1])
+        XCTAssertNil(resets[2].expiresAt)
+        XCTAssertFalse(String(describing: resets).contains("do-not-store"))
+        let grant = #"{"resets_left":1,"ends_at":"2026-12-10T12:00:00Z","clears":["five_hour"],"gives_back_weekly":true}"#
+        let merged = decode("{\"eligible\":true,\"grants\":[\(grant),\(grant),\(grant)]}")
+        XCTAssertEqual(merged?.count, 1)
+        XCTAssertEqual(merged?.first?.count, 3)
+        XCTAssertEqual(decode(#"{"eligible":true,"grants":[]}"#), [])
+        XCTAssertEqual(decode(#"{"eligible":false,"ineligible_reason":"no_grant"}"#), [])
+        for unknown in [
+            "null", "{}", #"{"eligible":true}"#, #"{"eligible":false,"ineligible_reason":"unavailable"}"#,
+            #"{"eligible":true,"grants":[{"resets_left":-1,"clears":[]}]}"#, #"{"eligible":true,"grants":[{"clears":[]}]}"#,
+        ] {
+            XCTAssertNil(decode(unknown), unknown)
+        }
+        XCTAssertNil(ClaudeLimitReset.decode(Data("{}".utf8)))
+    }
+
+    @MainActor
+    func testResetCheckIsReadOnlyThrottledAndCannotHideUsage() async throws {
+        let credentials = try database()
+        let manager = ClaudeConnectionManager(directory: credentials.database.deletingLastPathComponent().appendingPathComponent("watcher"))
+        let store = ClaudeUsageStore(manager: manager)
+        let body = body
+        let resetsURL = ClaudeDesktopClient.resetsEndpoint(organization: UUID(uuidString: organization)!)
+        XCTAssertEqual(
+            resetsURL.absoluteString, "https://claude.ai/api/organizations/\(organization)/usage?cedar_ember=1&skip_spend=1")
+        let counter = ResetRequestCounter()
+        @Sendable func respond(_ request: URLRequest, _ resetStatus: Int) async -> (Data, URLResponse) {
+            XCTAssertEqual(request.httpMethod, "GET")
+            XCTAssertNil(request.httpBody)
+            let isReset = request.url == resetsURL
+            if isReset { await counter.increment() }
+            let grants = Data(
+                #"{"cedar_ember":{"eligible":true,"grants":[{"resets_left":1,"ends_at":"2099-01-01T00:00:00Z","clears":["seven_day"]},{"resets_left":1,"ends_at":"2020-01-01T00:00:00Z","clears":["seven_day"]}]}}"#
+                    .utf8)
+            return (
+                isReset ? grants : body,
+                HTTPURLResponse(
+                    url: request.url!, statusCode: isReset ? resetStatus : 200, httpVersion: nil,
+                    headerFields: ["Content-Type": "application/json"])!
+            )
+        }
+        store.desktopClient = ClaudeDesktopClient(credentials: credentials, perform: { await respond($0, 200) })
+        await store.connectDesktop()
+        XCTAssertEqual(store.availableLimitResets?.count, 1, "Expired resets are not shown")
+        let rows = NSHostingView(rootView: ClaudeLimitResetRows(store: store).frame(width: 250)).fittingSize
+        let summary = NSHostingView(rootView: ClaudeLimitResetRows(store: store, summaryOnly: true).frame(width: 300)).fittingSize
+        XCTAssertGreaterThan(summary.height, 0)
+        XCTAssertLessThanOrEqual(summary.height, 24)
+        XCTAssertGreaterThan(rows.height, summary.height)
+        XCTAssertLessThanOrEqual(rows.height, 60, "A reset row must stay on one line in the menu column")
+        await store.refreshDesktop(force: true)
+        let count = await counter.value
+        XCTAssertEqual(count, 1)
+        XCTAssertEqual(store.availableLimitResets?.count, 1)
+        store.disconnect()
+        XCTAssertNil(store.availableLimitResets)
+        store.desktopClient = ClaudeDesktopClient(credentials: credentials, perform: { await respond($0, 429) })
+        await store.connectDesktop()
+        XCTAssertNotNil(store.report)
+        XCTAssertNil(store.errorMessage)
+        XCTAssertNil(store.availableLimitResets)
     }
 
     func testRequestsAreReadOnlyScopedAndRejectFailures() async throws {
@@ -306,6 +403,11 @@ final class ClaudeDesktopTests: XCTestCase {
         XCTAssertFalse(store.connected)
         XCTAssertFalse(ClaudeUsageStore(manager: manager).desktopEnabled)
     }
+}
+
+private actor ResetRequestCounter {
+    private(set) var value = 0
+    func increment() { value += 1 }
 }
 
 private actor DesktopRequestGate {

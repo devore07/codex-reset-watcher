@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.11.3
+
+- Show available Claude limit resets and their expiry dates with the Claude
+  Desktop source. This is read-only; use resets in Claude Settings > Usage.
+- Hide the Claude 5-hour limit when Claude reports that the account has none,
+  as on verified Ultra accounts. A merely missing value stays visible.
+
 ## v0.11.2
 
 - Opening the app again from Spotlight, Finder or the Dock now shows the
