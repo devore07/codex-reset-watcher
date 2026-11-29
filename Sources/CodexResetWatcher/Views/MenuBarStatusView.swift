@@ -2,7 +2,6 @@ import AppKit
 import SwiftUI
 
 struct MenuBarStatusView: View {
-    private static let visibleResetCreditLimit = 4
 
     @ObservedObject var store: ResetCreditsStore
     @ObservedObject var claudeStore: ClaudeUsageStore
@@ -41,7 +40,7 @@ struct MenuBarStatusView: View {
             Group {
                 if isCompact {
                     CompactUsageSummary(
-                        detail: store.detail(for: .active), claudeStore: claudeStore,
+                        detail: detail, claudeStore: claudeStore,
                         onShowAllResets: { showMainWindow() })
                 } else {
                     dynamicContent
@@ -283,26 +282,26 @@ struct MenuBarStatusView: View {
                 columns: Array(repeating: GridItem(.flexible(), spacing: CodexStyle.Spacing.section), count: claudeStore.connected ? 2 : 1),
                 spacing: 7
             ) {
-                ForEach(visibleResetCredits, id: \.element.id) { index, credit in
-                    resetExpiryRow(index: index, credit: credit)
-                }
-
-                ForEach(0..<missingVisibleResetCreditCount, id: \.self) { offset in
-                    missingResetExpiryRow(index: visibleResetCredits.count + offset)
+                ForEach(detail.resetRows(limit: ResetRow.menuLimit)) { row in
+                    if let credit = row.credit {
+                        resetExpiryRow(ordinal: row.ordinal, credit: credit)
+                    } else {
+                        missingResetExpiryRow(ordinal: row.ordinal)
+                    }
                 }
             }
 
-            if totalResetCreditCount > Self.visibleResetCreditLimit {
+            if detail.totalResetCount > ResetRow.menuLimit {
                 moreResetsRow
             }
 
-            if totalResetCreditCount == 0, store.creditsErrorMessage == nil {
+            if detail.totalResetCount == 0, store.creditsErrorMessage == nil {
                 emptyResetRow
             }
         }
     }
 
-    private func resetExpiryRow(index: Int, credit: ResetCreditDisplay) -> some View {
+    private func resetExpiryRow(ordinal: Int, credit: ResetCreditDisplay) -> some View {
         let urgency = ResetExpiryUrgency.make(expiresAt: credit.expiresAt, isAvailable: credit.isAvailable)
         let tone = CodexTone.resetUrgency(urgency)
 
@@ -311,7 +310,7 @@ struct MenuBarStatusView: View {
                 .frame(width: CodexStyle.Size.menuIconColumn)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Reset \(index + 1) expires:")
+                Text("Reset \(ordinal) expires:")
                     .font(CodexStyle.Typography.menuRowTitle)
                     .lineLimit(1)
 
@@ -340,12 +339,12 @@ struct MenuBarStatusView: View {
         .codexRow(minHeight: urgency.visibleExpiryStatus == nil ? 52 : 58)
     }
 
-    private func missingResetExpiryRow(index: Int) -> some View {
+    private func missingResetExpiryRow(ordinal: Int) -> some View {
         HStack(alignment: .center, spacing: CodexStyle.Spacing.rowGap) {
             CodexIconBadge(systemName: "calendar.badge.questionmark", tone: .muted, size: 24, symbolSize: CodexStyle.Icon.menu)
                 .frame(width: CodexStyle.Size.menuIconColumn)
 
-            Text("Reset \(index + 1) expires:")
+            Text("Reset \(ordinal) expires:")
                 .font(CodexStyle.Typography.menuRowTitle)
                 .lineLimit(1)
 
@@ -406,11 +405,11 @@ struct MenuBarStatusView: View {
     }
 
     private var hiddenResetCreditCount: Int {
-        max(0, totalResetCreditCount - Self.visibleResetCreditLimit)
+        max(0, detail.totalResetCount - ResetRow.menuLimit)
     }
 
     private var nextHiddenExpiry: Date? {
-        store.availableCreditDisplays.dropFirst(Self.visibleResetCreditLimit).first?.expiresAt
+        detail.credits.dropFirst(ResetRow.menuLimit).first?.expiresAt
     }
 
     private var hiddenResetCreditDetail: String {
@@ -420,20 +419,8 @@ struct MenuBarStatusView: View {
         return "Some dates unavailable"
     }
 
-    private var totalResetCreditCount: Int {
-        max(store.availableCreditDisplays.count, store.resetCountState.count ?? 0)
-    }
-
-    private var visibleResetRowCount: Int {
-        min(totalResetCreditCount, Self.visibleResetCreditLimit)
-    }
-
-    private var visibleResetCredits: [(offset: Int, element: ResetCreditDisplay)] {
-        Array(store.availableCreditDisplays.prefix(Self.visibleResetCreditLimit).enumerated())
-    }
-
-    private var missingVisibleResetCreditCount: Int {
-        max(0, visibleResetRowCount - visibleResetCredits.count)
+    private var detail: AccountDetailState {
+        store.detail(for: .active)
     }
 
     private func menuSectionHeader(_ title: String, detail: String? = nil) -> some View {

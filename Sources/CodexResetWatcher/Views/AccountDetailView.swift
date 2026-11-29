@@ -187,30 +187,20 @@ struct AccountDetailView: View {
                 detail: resetSectionDetail
             )
 
-            if !hasResetRows {
+            if detail.totalResetCount == 0 {
                 emptyState
             } else {
                 LazyVStack(spacing: 6) {
-                    ForEach(Array(detail.credits.enumerated()), id: \.element.id) { index, credit in
-                        CreditRowView(credit: credit, ordinal: index + 1)
-                    }
-                    ForEach(0..<missingCreditCount, id: \.self) { offset in
-                        MissingResetExpiryRowView(ordinal: detail.credits.count + offset + 1)
+                    ForEach(detail.resetRows()) { row in
+                        if let credit = row.credit {
+                            CreditRowView(credit: credit, ordinal: row.ordinal)
+                        } else {
+                            MissingResetExpiryRowView(ordinal: row.ordinal)
+                        }
                     }
                 }
             }
         }
-    }
-
-    private var hasResetRows: Bool {
-        !detail.credits.isEmpty || missingCreditCount > 0
-    }
-
-    private var missingCreditCount: Int {
-        guard let count = detail.resetCountState.count else {
-            return 0
-        }
-        return max(0, count - detail.credits.count)
     }
 
     private var resetSectionDetail: String {
