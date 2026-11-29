@@ -87,16 +87,7 @@ final class ResetCreditsStore: ObservableObject {
             return "exclamationmark.octagon"
         }
 
-        switch nudge.tier {
-        case .spend, .blocked, .expiringReset, .deadline, .useIfBlocked:
-            return "bolt.circle"
-        case .waitFiveHour:
-            return "hourglass.circle"
-        case .hold:
-            return "shield"
-        case .steady, .noResets, .unavailable:
-            return "arrow.clockwise.circle"
-        }
+        return nudge.symbolName
     }
 
     var usageWindows: [UsageLimitDisplay] {

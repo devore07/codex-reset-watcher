@@ -5,7 +5,7 @@ MODE="${1:-run}"
 PRODUCT_NAME="CodexResetWatcher"
 APP_NAME="Codex Reset Watcher"
 BUNDLE_ID="com.jordanedai.codex-reset-watcher"
-VERSION="0.11.3"
+VERSION="0.11.4"
 BUILD_NUMBER="1"
 MIN_SYSTEM_VERSION="14.0"
 CONFIGURATION="${CONFIGURATION:-debug}"
@@ -82,6 +82,7 @@ fi
 for PROVIDER_MARK in OpenAI Claude; do
   cp "$ROOT_DIR/Assets/ProviderMarks/$PROVIDER_MARK.pdf" "$APP_RESOURCES/$PROVIDER_MARK.pdf"
 done
+cp "$ROOT_DIR/LICENSE" "$APP_RESOURCES/LICENSE.txt"
 cp "$ROOT_DIR/Assets/ProviderMarks/LICENSE-LobeHub" "$APP_RESOURCES/ProviderMarks-LICENSE.txt"
 cp "$ROOT_DIR/Assets/ProviderMarks/README.md" "$APP_RESOURCES/ProviderMarks-Attribution.md"
 

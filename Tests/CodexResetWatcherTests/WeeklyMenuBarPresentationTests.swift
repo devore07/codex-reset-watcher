@@ -27,6 +27,14 @@ final class WeeklyMenuBarPresentationTests: XCTestCase {
         XCTAssertEqual(WeeklyMenuBarPresentation.codex(windows: [], capturedAt: now, hasError: false, now: now).title, "--% | week")
     }
 
+    func testHeldProviderNeverSwitches() {
+        for (turn, connected) in [(false, false), (false, true), (true, false), (true, true)] {
+            XCTAssertEqual(MenuBarProvider.alternate.showsClaude(turn: turn, connected: connected), turn && connected)
+            XCTAssertFalse(MenuBarProvider.codex.showsClaude(turn: turn, connected: connected))
+            XCTAssertTrue(MenuBarProvider.claude.showsClaude(turn: turn, connected: connected))
+        }
+    }
+
     @MainActor
     func testCompactResetTimingCountsDownAndPreservesMissingAndPassedStates() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)

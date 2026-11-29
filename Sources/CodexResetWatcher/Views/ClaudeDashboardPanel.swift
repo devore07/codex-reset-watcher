@@ -20,6 +20,7 @@ struct ClaudeDashboardPanel: View {
                 .foregroundStyle(CodexPalette.secondaryText)
 
             ClaudeUsageRows(store: store, heading: "Current limits")
+            ClaudeResetSection(store: store)
 
             if let error = store.errorMessage {
                 Label(error, systemImage: "exclamationmark.triangle")

@@ -6,53 +6,60 @@ struct CompactUsageSummary: View {
     let detail: AccountDetailState
     @ObservedObject var claudeStore: ClaudeUsageStore
     var onShowAllResets: () -> Void = {}
+    @AppStorage(MenuBarProvider.key) private var provider = MenuBarProvider.alternate
 
     var body: some View {
         VStack(alignment: .leading, spacing: CodexStyle.Spacing.stack) {
             HStack(alignment: .top, spacing: CodexStyle.Spacing.stack) {
-                provider("Codex", image: ProviderMark.codex) {
-                    if detail.usageWindows.isEmpty {
-                        Text(detail.liveState == .loading ? "Checking usage…" : "Usage unavailable")
+                if provider.includesCodex {
+                    providerPanel("Codex", image: ProviderMark.codex) {
+                        if detail.usageWindows.isEmpty {
+                            Text(detail.liveState == .loading ? "Checking usage…" : "Usage unavailable")
+                                .font(CodexStyle.Typography.caption)
+                                .foregroundStyle(CodexPalette.secondaryText)
+                        }
+                        ForEach(detail.usageWindows) { window in
+                            codexRow(window)
+                        }
+                        Text(DateFormatting.usageUpdated(detail.usageCapturedAt, old: codexOld))
                             .font(CodexStyle.Typography.caption)
                             .foregroundStyle(CodexPalette.secondaryText)
-                    }
-                    ForEach(detail.usageWindows) { window in
-                        codexRow(window)
-                    }
-                    Text(DateFormatting.usageUpdated(detail.usageCapturedAt, old: codexOld))
-                        .font(CodexStyle.Typography.caption)
-                        .foregroundStyle(CodexPalette.secondaryText)
-                    if detail.liveState != .live {
-                        Text(detail.statusDetail)
-                            .font(CodexStyle.Typography.caption)
-                            .foregroundStyle(CodexPalette.secondaryText)
-                            .help(detail.errorMessages.joined(separator: "\n"))
+                        if detail.liveState != .live {
+                            Text(detail.statusDetail)
+                                .font(CodexStyle.Typography.caption)
+                                .foregroundStyle(CodexPalette.secondaryText)
+                                .help(detail.errorMessages.joined(separator: "\n"))
+                        }
                     }
                 }
-                provider("Claude", image: ProviderMark.claude) {
-                    if let report = claudeStore.report {
-                        if !report.noFiveHourLimit {
-                            claudeRow("5-hour limit", window: report.fiveHour)
+                if provider.includesClaude {
+                    providerPanel("Claude", image: ProviderMark.claude) {
+                        if let report = claudeStore.report {
+                            if !report.noFiveHourLimit {
+                                claudeRow("5-hour limit", window: report.fiveHour)
+                            }
+                            claudeRow("Weekly limit", window: report.sevenDay)
+                            ForEach(report.fableWeekly) { fable in
+                                claudeRow("\(fable.model.rawValue) weekly", window: fable.window)
+                            }
+                            Text(DateFormatting.usageUpdated(report.receiptDate, old: claudeOld))
+                                .font(CodexStyle.Typography.caption)
+                                .foregroundStyle(CodexPalette.secondaryText)
+                                .help(
+                                    [claudeStore.receiptLabel, claudeStore.errorMessage, claudeStore.statusTitle].compactMap { $0 }.joined(
+                                        separator: "\n"))
+                        } else {
+                            Text(claudeStore.statusTitle)
+                                .font(CodexStyle.Typography.caption)
+                                .foregroundStyle(CodexPalette.secondaryText)
                         }
-                        claudeRow("Weekly limit", window: report.sevenDay)
-                        ForEach(report.fableWeekly) { fable in
-                            claudeRow("\(fable.model.rawValue) weekly", window: fable.window)
-                        }
-                        Text(DateFormatting.usageUpdated(report.receiptDate, old: claudeOld))
-                            .font(CodexStyle.Typography.caption)
-                            .foregroundStyle(CodexPalette.secondaryText)
-                            .help(
-                                [claudeStore.receiptLabel, claudeStore.errorMessage, claudeStore.statusTitle].compactMap { $0 }.joined(
-                                    separator: "\n"))
-                        ClaudeLimitResetRows(store: claudeStore)
-                    } else {
-                        Text(claudeStore.statusTitle)
-                            .font(CodexStyle.Typography.caption)
-                            .foregroundStyle(CodexPalette.secondaryText)
                     }
                 }
             }
-            resets
+            HStack(alignment: .top, spacing: CodexStyle.Spacing.stack) {
+                if provider.includesCodex { resets }
+                if provider.includesClaude, claudeStore.showsLimitResets { claudeResets }
+            }
         }
     }
 
@@ -76,7 +83,7 @@ struct CompactUsageSummary: View {
             tone: display.limitReached && !expired ? .danger : (codexOld ? .muted : .usage(remainingPercent: remaining)))
     }
 
-    private func provider<Content: View>(_ name: String, image: NSImage, @ViewBuilder content: () -> Content) -> some View {
+    private func providerPanel<Content: View>(_ name: String, image: NSImage, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: CodexStyle.Spacing.stack) {
             HStack(spacing: CodexStyle.Spacing.tight) {
                 Image(nsImage: image).renderingMode(.template).accessibilityHidden(true)
@@ -111,7 +118,7 @@ struct CompactUsageSummary: View {
                     .foregroundStyle(CodexPalette.secondaryText)
             }
             ForEach(detail.resetRows(limit: ResetRow.menuLimit)) { row in
-                expiryRow(row.ordinal, date: row.credit?.expiresAt)
+                expiryRow("Reset \(row.ordinal)", date: row.credit?.expiresAt)
             }
             if detail.totalResetCount > ResetRow.menuLimit {
                 Button("Show all reset expirations", action: onShowAllResets)
@@ -130,10 +137,35 @@ struct CompactUsageSummary: View {
         }
     }
 
-    private func expiryRow(_ ordinal: Int, date: Date?) -> some View {
+    private var claudeResets: some View {
+        let cards = claudeStore.limitResetCards
+        return VStack(alignment: .leading, spacing: CodexStyle.Spacing.desktopStack) {
+            HStack {
+                Label("Claude limit resets", systemImage: "arrow.counterclockwise.circle")
+                    .font(CodexStyle.Typography.bodyStrong)
+                Spacer()
+                Text(claudeStore.limitResetCountLabel).font(CodexStyle.Typography.caption)
+                    .foregroundStyle(CodexPalette.secondaryText)
+            }
+            ForEach(cards.prefix(ResetRow.menuLimit)) { card in
+                expiryRow(card.title ?? "Reset", date: card.expiresAt)
+            }
+            if cards.count > ResetRow.menuLimit {
+                Button("Show all reset expirations") {
+                    claudeStore.showingClaude = true
+                    onShowAllResets()
+                }
+                .font(CodexStyle.Typography.caption)
+            }
+        }
+        .padding(CodexStyle.Spacing.compactPanel)
+        .codexPanel(background: CodexPalette.cardBackground, border: CodexPalette.softBorder, shadow: false)
+    }
+
+    private func expiryRow(_ label: String, date: Date?) -> some View {
         let expired = date.map { $0 <= claudeStore.now } == true
         return HStack {
-            Text("Reset \(ordinal) \(expired ? "expired" : "expires")")
+            Text("\(label) \(expired ? "expired" : "expires")")
                 .foregroundStyle(expired ? CodexPalette.warningText : CodexPalette.secondaryText)
             Spacer(minLength: CodexStyle.Spacing.stack)
             Text(date.map { DateFormatting.weekdayCompact($0) } ?? "Expiry unavailable")

@@ -8,6 +8,7 @@ struct MenuBarStatusView: View {
     @ObservedObject var mainWindowController: MainWindowController
     @Binding var appearanceModeRawValue: String
     @Binding var menuViewModeRawValue: String
+    @AppStorage(MenuBarProvider.key) private var provider = MenuBarProvider.alternate
     @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
@@ -33,7 +34,7 @@ struct MenuBarStatusView: View {
                 .frame(width: 190)
             }
 
-            if !isCompact { header }
+            if !isCompact, provider.includesCodex { header }
 
             Divider()
 
@@ -56,11 +57,13 @@ struct MenuBarStatusView: View {
         .frame(
             width: isCompact
                 ? CodexStyle.Size.compactMenuWidth
-                : (claudeStore.connected ? CodexStyle.Size.multiProviderMenuWidth : CodexStyle.Size.menuWidth)
+                : (showsBoth ? CodexStyle.Size.multiProviderMenuWidth : CodexStyle.Size.menuWidth)
         )
         .background(reduceTransparency || contrast == .increased ? CodexPalette.menuPopoverBackground : .clear)
         .codexButtonStyle()
     }
+
+    private var showsBoth: Bool { provider == .alternate && claudeStore.connected }
 
     private var isCompact: Bool {
         (MenuViewMode(rawValue: menuViewModeRawValue) ?? .compact) == .compact
@@ -68,7 +71,7 @@ struct MenuBarStatusView: View {
 
     private var dynamicContent: some View {
         VStack(alignment: .leading, spacing: 9) {
-            ForEach(store.errorMessages, id: \.self) { message in
+            ForEach(provider.includesCodex ? store.errorMessages : [], id: \.self) { message in
                 errorRow(message)
             }
 
@@ -77,12 +80,26 @@ struct MenuBarStatusView: View {
             Divider()
 
             currentLimitsSection
-            resetRows
+            if provider.includesCodex || claudeStore.showsLimitResets {
+                resetRows
 
-            Divider()
+                Divider()
 
-            Text("Codex reset advice").font(CodexStyle.Typography.menuRowMeta)
-            nudgeRow
+                HStack(alignment: .top, spacing: CodexStyle.Spacing.section) {
+                    if provider.includesCodex {
+                        VStack(alignment: .leading, spacing: 9) {
+                            Text("Codex reset advice").font(CodexStyle.Typography.menuRowMeta)
+                            nudgeRow(store.nudge, symbol: store.statusSymbolName)
+                        }
+                    }
+                    if provider.includesClaude, let claudeNudge = claudeStore.nudge {
+                        VStack(alignment: .leading, spacing: 9) {
+                            Text("Claude reset advice").font(CodexStyle.Typography.menuRowMeta)
+                            nudgeRow(claudeNudge, symbol: claudeNudge.symbolName)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -128,14 +145,14 @@ struct MenuBarStatusView: View {
     private var currentLimitsSection: some View {
         VStack(alignment: .leading, spacing: 7) {
             menuSectionHeader(MenuBarSection.currentLimits.rawValue)
-            if claudeStore.connected {
+            if showsBoth {
                 HStack(alignment: .top, spacing: CodexStyle.Spacing.section) {
                     codexLimitsGroup.frame(maxWidth: .infinity, alignment: .topLeading)
                     claudeLimitsGroup.frame(maxWidth: .infinity, alignment: .topLeading)
                 }
             } else {
-                codexLimitsGroup
-                claudeLimitsGroup
+                if provider.includesCodex { codexLimitsGroup }
+                if provider.includesClaude { claudeLimitsGroup }
             }
         }
     }
@@ -276,32 +293,71 @@ struct MenuBarStatusView: View {
 
     private var resetRows: some View {
         VStack(alignment: .leading, spacing: 7) {
-            menuSectionHeader(MenuBarSection.bankedResetsExpiration.rawValue, detail: "Codex · \(resetCountDetail)")
-
-            LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: CodexStyle.Spacing.section), count: claudeStore.connected ? 2 : 1),
-                spacing: 7
-            ) {
-                ForEach(detail.resetRows(limit: ResetRow.menuLimit)) { row in
-                    if let credit = row.credit {
-                        resetExpiryRow(ordinal: row.ordinal, credit: credit)
-                    } else {
-                        missingResetExpiryRow(ordinal: row.ordinal)
+            if provider == .claude {
+                menuSectionHeader(
+                    MenuBarSection.bankedResetsExpiration.rawValue, detail: "Claude · \(claudeStore.limitResetCountLabel)")
+                claudeResetRows
+            } else if provider == .alternate, claudeStore.showsLimitResets {
+                menuSectionHeader(MenuBarSection.bankedResetsExpiration.rawValue)
+                HStack(alignment: .top, spacing: CodexStyle.Spacing.section) {
+                    VStack(alignment: .leading, spacing: 7) {
+                        menuSectionHeader("Codex", detail: resetCountDetail)
+                        codexResetRows(columns: 1)
                     }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    VStack(alignment: .leading, spacing: 7) {
+                        menuSectionHeader("Claude", detail: claudeStore.limitResetCountLabel)
+                        claudeResetRows
+                    }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
-            }
-
-            if detail.totalResetCount > ResetRow.menuLimit {
-                moreResetsRow
-            }
-
-            if detail.totalResetCount == 0, store.creditsErrorMessage == nil {
-                emptyResetRow
+            } else {
+                menuSectionHeader(MenuBarSection.bankedResetsExpiration.rawValue, detail: "Codex · \(resetCountDetail)")
+                codexResetRows(columns: showsBoth ? 2 : 1)
             }
         }
     }
 
-    private func resetExpiryRow(ordinal: Int, credit: ResetCreditDisplay) -> some View {
+    @ViewBuilder
+    private func codexResetRows(columns: Int) -> some View {
+        LazyVGrid(
+            columns: Array(repeating: GridItem(.flexible(), spacing: CodexStyle.Spacing.section), count: columns),
+            spacing: 7
+        ) {
+            ForEach(detail.resetRows(limit: ResetRow.menuLimit)) { row in
+                if let credit = row.credit {
+                    resetExpiryRow(title: "Reset \(row.ordinal)", credit: credit)
+                } else {
+                    missingResetExpiryRow(ordinal: row.ordinal)
+                }
+            }
+        }
+
+        if detail.totalResetCount > ResetRow.menuLimit {
+            moreResetsRow
+        }
+
+        if detail.totalResetCount == 0, store.creditsErrorMessage == nil {
+            emptyResetRow
+        }
+    }
+
+    @ViewBuilder
+    private var claudeResetRows: some View {
+        let cards = claudeStore.limitResetCards
+        ForEach(cards.prefix(ResetRow.menuLimit)) { card in
+            resetExpiryRow(title: card.title ?? "Reset", credit: card)
+        }
+        if cards.count > ResetRow.menuLimit {
+            Button("Show all reset expirations") {
+                claudeStore.showingClaude = true
+                showMainWindow()
+            }
+            .font(CodexStyle.Typography.menuRowMeta)
+        }
+    }
+
+    private func resetExpiryRow(title: String, credit: ResetCreditDisplay) -> some View {
         let urgency = ResetExpiryUrgency.make(expiresAt: credit.expiresAt, isAvailable: credit.isAvailable)
         let tone = CodexTone.resetUrgency(urgency)
 
@@ -310,7 +366,7 @@ struct MenuBarStatusView: View {
                 .frame(width: CodexStyle.Size.menuIconColumn)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Reset \(ordinal) expires:")
+                Text("\(title) expires:")
                     .font(CodexStyle.Typography.menuRowTitle)
                     .lineLimit(1)
 
@@ -537,49 +593,35 @@ struct MenuBarStatusView: View {
         }
     }
 
-    private var nudgeRow: some View {
+    private func nudgeRow(_ nudge: UsageNudge, symbol: String) -> some View {
         HStack(alignment: .top, spacing: CodexStyle.Spacing.rowGap) {
-            CodexIconBadge(systemName: store.statusSymbolName, tone: nudgeTone, size: 24, symbolSize: CodexStyle.Icon.menu)
+            CodexIconBadge(systemName: symbol, tone: nudge.tone, size: 24, symbolSize: CodexStyle.Icon.menu)
                 .frame(width: CodexStyle.Size.menuIconColumn)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(store.nudge.title)
+                    Text(nudge.title)
                         .font(CodexStyle.Typography.menuRowTitle)
                         .lineLimit(1)
+                        .layoutPriority(1)
 
                     Spacer(minLength: 6)
 
-                    Text(store.nudge.detail)
+                    Text(nudge.detail)
                         .font(CodexStyle.Typography.menuRowMeta)
                         .foregroundStyle(CodexPalette.secondaryText)
                         .lineLimit(1)
                 }
 
-                Text(store.nudge.message)
+                Text(nudge.message)
                     .font(CodexStyle.Typography.menuRowMeta)
                     .foregroundStyle(CodexPalette.secondaryText)
-                    .lineLimit(2)
+                    .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .codexRow(background: nudgeTone.background, border: nudgeTone.border, minHeight: 66)
-    }
-
-    private var nudgeTone: CodexTone {
-        switch store.nudge.tier {
-        case .spend:
-            return .success
-        case .blocked, .expiringReset:
-            return .danger
-        case .deadline, .useIfBlocked:
-            return .warning
-        case .waitFiveHour, .hold, .steady:
-            return .neutral
-        case .noResets, .unavailable:
-            return .muted
-        }
+        .codexRow(background: nudge.tone.background, border: nudge.tone.border, minHeight: 66)
     }
 
     private var emptyResetRow: some View {

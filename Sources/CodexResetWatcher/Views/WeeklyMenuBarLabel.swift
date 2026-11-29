@@ -5,7 +5,9 @@ struct WeeklyMenuBarLabel: View {
     @ObservedObject var claudeStore: ClaudeUsageStore
     @State private var claudeTurn = false
 
-    private var showingClaude: Bool { claudeTurn && claudeStore.connected }
+    @AppStorage(MenuBarProvider.key) private var provider = MenuBarProvider.alternate
+
+    private var showingClaude: Bool { provider.showsClaude(turn: claudeTurn, connected: claudeStore.connected) }
     private var claude: WeeklyMenuBarPresentation {
         .claude(
             report: claudeStore.report, hasError: claudeStore.errorMessage != nil || claudeStore.configurationChanged,
@@ -15,7 +17,7 @@ struct WeeklyMenuBarLabel: View {
     private var title: String { showingClaude ? claude.title : "Codex \(codex.title)" }
     private var help: String {
         let reading = showingClaude ? claude.help : codex.help
-        return reading + (claudeStore.connected ? " Alternates providers every 10 seconds." : "")
+        return reading + (provider == .alternate && claudeStore.connected ? " Alternates providers every 10 seconds." : "")
     }
 
     var body: some View {

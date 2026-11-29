@@ -44,6 +44,30 @@ The app displays the active account label when Codex exposes one, plus plan
 type, rate-limit window percentages, reset timing, and reset-credit expiry data
 returned by Codex.
 
+## Optional Claude Connection
+
+Claude is off until you connect it, and is read-only. There are two sources:
+
+- **Claude Desktop** reads only the `sessionKey` and `lastActiveOrg` cookies from
+  Claude Desktop's local cookie database, using its macOS Keychain key. The
+  session cookie is sent only to these unofficial internal claude.ai addresses,
+  as GET requests with redirects refused:
+
+  ```text
+  https://claude.ai/api/organizations/<organization>/usage
+  https://claude.ai/api/organizations/<organization>/usage?cedar_ember=1&skip_spend=1
+  ```
+
+  The second lists available limit resets, at most every 30 minutes. Cookies, the
+  Keychain key, organization IDs, raw responses, reset grant IDs and Desktop
+  reports stay in memory. Only a `desktop-enabled` marker is saved.
+- **Terminal Claude Code** uses a local status-line helper and makes no network
+  request. It saves only derived usage percentages, reset times, and the previous
+  status-line setting needed to restore it.
+
+The app never uses a Claude reset and changes no Claude account setting.
+**Disconnect Claude** stops either source. The menu bar choice is a local preference.
+
 ## Local Account Snapshots
 
 Codex Reset Watcher saves minimized local snapshots so previously seen Codex

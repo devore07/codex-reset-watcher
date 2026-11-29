@@ -19,6 +19,19 @@ struct UsageNudge: Sendable {
     let message: String
     let detail: String
 
+    var symbolName: String {
+        switch tier {
+        case .spend, .blocked, .expiringReset, .deadline, .useIfBlocked:
+            return "bolt.circle"
+        case .waitFiveHour:
+            return "hourglass.circle"
+        case .hold:
+            return "shield"
+        case .steady, .noResets, .unavailable:
+            return "arrow.clockwise.circle"
+        }
+    }
+
     @MainActor
     static func make(
         windows: [UsageLimitDisplay],
@@ -60,7 +73,7 @@ struct UsageNudge: Sendable {
                 tier: .expiringReset,
                 title: "Reset credit expires soon",
                 message: "A reset credit expires within 24 hours. Use it in Codex only if useful work needs the extra capacity.",
-                detail: "Expires within 24 hours"
+                detail: "Within 24 hours"
             )
         }
 

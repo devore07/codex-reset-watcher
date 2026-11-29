@@ -469,14 +469,14 @@ private struct UsageLimitCardView: View {
     }
 }
 
-private struct NudgeCardView: View {
+struct NudgeCardView: View {
     let nudge: UsageNudge
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             CodexIconBadge(
                 systemName: iconName,
-                tone: tone,
+                tone: nudge.tone,
                 size: CodexStyle.Size.smallIconBadge,
                 symbolSize: CodexStyle.Icon.badge
             )
@@ -499,7 +499,7 @@ private struct NudgeCardView: View {
             }
         }
         .padding(CodexStyle.Spacing.densePanel)
-        .codexPanel(background: tone.background, border: tone.border, shadow: false)
+        .codexPanel(background: nudge.tone.background, border: nudge.tone.border, shadow: false)
     }
 
     private var iconName: String {
@@ -526,9 +526,11 @@ private struct NudgeCardView: View {
             return "questionmark.circle"
         }
     }
+}
 
-    private var tone: CodexTone {
-        switch nudge.tier {
+extension UsageNudge {
+    var tone: CodexTone {
+        switch tier {
         case .spend:
             return .success
         case .blocked, .expiringReset:

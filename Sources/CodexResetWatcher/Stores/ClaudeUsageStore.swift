@@ -83,6 +83,32 @@ final class ClaudeUsageStore: ObservableObject {
         limitResets?.filter { $0.expiresAt.map { $0 > now } ?? true }
     }
 
+    /// Only the Desktop source reports limit resets.
+    var showsLimitResets: Bool { desktopEnabled && report != nil }
+
+    var limitResetCount: Int { (availableLimitResets ?? []).reduce(0) { $0 + $1.count } }
+
+    var limitResetCountLabel: String {
+        availableLimitResets == nil ? "Count unavailable" : "\(limitResetCount) available"
+    }
+
+    /// Advice needs reset information, so only the Desktop source offers it.
+    var nudge: UsageNudge? {
+        guard showsLimitResets, let report else { return nil }
+        return .claude(
+            report: report, resets: availableLimitResets,
+            isCurrent: !UsageFreshness.isOld(capturedAt: report.receiptDate, hasError: errorMessage != nil, now: now), now: now)
+    }
+
+    /// The same card model as Codex resets, so both providers share rows and expiry urgency.
+    var limitResetCards: [ResetCreditDisplay] {
+        (availableLimitResets ?? []).enumerated().map { index, reset in
+            ResetCreditDisplay(
+                id: "claude-reset-\(index)", title: "\(reset.kind.rawValue)\(reset.count > 1 ? " ×\(reset.count)" : "")",
+                expiresAt: reset.expiresAt, isAvailable: true)
+        }
+    }
+
     var receiptLabel: String? {
         report.map { "Received \(DateFormatting.weekdayCompact($0.receiptDate))" }
     }

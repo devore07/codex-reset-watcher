@@ -4,6 +4,7 @@ import SwiftUI
 struct WatcherSettingsView: View {
     @ObservedObject var notifications: UsageNotifications
     @AppStorage(AppDelegate.showDockIconKey) private var showDockIcon = true
+    @AppStorage(MenuBarProvider.key) private var menuBarProvider = MenuBarProvider.alternate
     @State private var loginStatus = SMAppService.mainApp.status
     @State private var loginError: String?
     @Environment(\.scenePhase) private var scenePhase
@@ -14,6 +15,14 @@ struct WatcherSettingsView: View {
                 Toggle("Show Dock icon", isOn: $showDockIcon)
                     .onChange(of: showDockIcon) { _, visible in AppDelegate.setDockIconVisible(visible) }
                 Text("When hidden, open the dashboard, Settings, or quit from the menu bar.")
+                    .font(CodexStyle.Typography.caption)
+                    .foregroundStyle(CodexPalette.secondaryText)
+            }
+            Section("Menu bar") {
+                Picker("Show", selection: $menuBarProvider) {
+                    ForEach(MenuBarProvider.allCases) { Text($0.title).tag($0) }
+                }
+                Text("Alternate switches every 10 seconds. Choose one to hold it in the menu bar and hide the other in the dropdown. The dashboard still shows both.")
                     .font(CodexStyle.Typography.caption)
                     .foregroundStyle(CodexPalette.secondaryText)
             }
