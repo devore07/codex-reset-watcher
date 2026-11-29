@@ -51,10 +51,12 @@ public struct ClaudeUsageReport: Codable, Equatable, Sendable {
     public let sevenDay: ClaudeUsageWindow?
     public let waitingForUsage: Bool
     public let fableWeekly: [ClaudeFableWindow]
+    /// Known only from the memory-only Desktop report, so it is not persisted.
+    public let noFiveHourLimit: Bool
 
     public init(
         receivedAt: Date, fiveHour: ClaudeUsageWindow?, sevenDay: ClaudeUsageWindow?, waitingForUsage: Bool = false,
-        fableWeekly: [ClaudeFableWindow] = []
+        fableWeekly: [ClaudeFableWindow] = [], noFiveHourLimit: Bool = false
     ) {
         version = 1
         self.receivedAt = receivedAt.timeIntervalSince1970
@@ -62,6 +64,7 @@ public struct ClaudeUsageReport: Codable, Equatable, Sendable {
         self.sevenDay = sevenDay
         self.waitingForUsage = waitingForUsage
         self.fableWeekly = fableWeekly
+        self.noFiveHourLimit = noFiveHourLimit
     }
 
     private enum CodingKeys: String, CodingKey { case version, receivedAt, fiveHour, sevenDay, waitingForUsage, fableWeekly }
@@ -74,6 +77,7 @@ public struct ClaudeUsageReport: Codable, Equatable, Sendable {
         sevenDay = try? values.decode(ClaudeUsageWindow.self, forKey: .sevenDay)
         waitingForUsage = try values.decodeIfPresent(Bool.self, forKey: .waitingForUsage) ?? false
         fableWeekly = (try? values.decode([ClaudeFableWindow].self, forKey: .fableWeekly)) ?? []
+        noFiveHourLimit = false
     }
 
     public var receiptDate: Date { Date(timeIntervalSince1970: receivedAt) }
@@ -81,7 +85,7 @@ public struct ClaudeUsageReport: Codable, Equatable, Sendable {
         fiveHour?.usedPercentage != nil || sevenDay?.usedPercentage != nil || fableWeekly.contains { $0.window.usedPercentage != nil }
     }
     public var isPartial: Bool {
-        fiveHour?.usedPercentage == nil || sevenDay?.usedPercentage == nil || fableWeekly.contains { $0.window.usedPercentage == nil }
+        (!noFiveHourLimit && fiveHour?.usedPercentage == nil) || sevenDay?.usedPercentage == nil || fableWeekly.contains { $0.window.usedPercentage == nil }
     }
     public func isOld(at now: Date) -> Bool { now.timeIntervalSince1970 >= receivedAt + 300 }
 

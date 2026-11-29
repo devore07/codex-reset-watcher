@@ -4,6 +4,8 @@ import Foundation
 struct ClaudeDesktopResult: Sendable {
     let report: ClaudeUsageReport
     let fingerprint: Data
+    /// Nil when not requested or not known.
+    let resets: [ClaudeLimitReset]?
 }
 
 struct ClaudeDesktopClient: Sendable {
@@ -21,9 +23,23 @@ struct ClaudeDesktopClient: Sendable {
         return URLSession(configuration: configuration, delegate: ClaudeNoRedirects(), delegateQueue: nil)
     }()
 
-    func fetch(session suppliedSession: ClaudeDesktopSession? = nil, allowInteraction: Bool = false) async throws -> ClaudeDesktopResult {
+    func fetch(
+        session suppliedSession: ClaudeDesktopSession? = nil, allowInteraction: Bool = false, includeResets: Bool = false
+    ) async throws -> ClaudeDesktopResult {
         let auth = try suppliedSession ?? credentials.load(allowInteraction: allowInteraction)
         let endpoint = Self.endpoint(organization: auth.organization)
+        let report = try Self.decode(try await get(endpoint, auth: auth))
+        // Best effort: a failed reset check must not hide valid usage.
+        var resets: [ClaudeLimitReset]?
+        if includeResets, let data = try? await get(Self.resetsEndpoint(organization: auth.organization), auth: auth) {
+            resets = ClaudeLimitReset.decode(data)
+        }
+        // Discard a response if Desktop switched organizations or sessions during the request.
+        guard try credentials.load().fingerprint == auth.fingerprint else { throw ClaudeDesktopError.accountChanged }
+        return ClaudeDesktopResult(report: report, fingerprint: auth.fingerprint, resets: resets)
+    }
+
+    private func get(_ endpoint: URL, auth: ClaudeDesktopSession) async throws -> Data {
         var request = URLRequest(url: endpoint)
         request.httpMethod = "GET"
         request.timeoutInterval = 20
@@ -42,14 +58,24 @@ struct ClaudeDesktopClient: Sendable {
         else {
             throw ClaudeDesktopError.invalidResponse
         }
-        let report = try Self.decode(data)
-        // Discard a response if Desktop switched organizations or sessions during the request.
-        guard try credentials.load().fingerprint == auth.fingerprint else { throw ClaudeDesktopError.accountChanged }
-        return ClaudeDesktopResult(report: report, fingerprint: auth.fingerprint)
+        return data
     }
 
     static func endpoint(organization: UUID) -> URL {
         URL(string: "https://claude.ai/api/organizations/\(organization.uuidString.lowercased())/usage")!
+    }
+
+    /// Reads limit-reset grants. Using a reset is a separate POST that the watcher never sends.
+    static func resetsEndpoint(organization: UUID) -> URL {
+        URL(string: endpoint(organization: organization).absoluteString + "?cedar_ember=1&skip_spend=1")!
+    }
+
+    static func date(from value: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: value) { return date }
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: value)
     }
 
     static func decode(_ data: Data, now: Date = Date()) throws -> ClaudeUsageReport {
@@ -62,13 +88,7 @@ struct ClaudeDesktopClient: Sendable {
             init(from decoder: Decoder) throws {
                 let values = try decoder.container(keyedBy: CodingKeys.self)
                 let reset = try? values.decode(String.self, forKey: .resetsAt)
-                let formatter = ISO8601DateFormatter()
-                formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                var date = reset.flatMap(formatter.date(from:))
-                if date == nil {
-                    formatter.formatOptions = [.withInternetDateTime]
-                    date = reset.flatMap(formatter.date(from:))
-                }
+                let date = reset.flatMap(ClaudeDesktopClient.date(from:))
                 value = ClaudeUsageWindow(
                     usedPercentage: try? values.decode(Double.self, forKey: .utilization),
                     resetsAt: date?.timeIntervalSince1970)
@@ -99,20 +119,18 @@ struct ClaudeDesktopClient: Sendable {
                 }
                 // Scoped percent is already 0...100, just like top-level utilization.
                 let reset = try? values.decode(String.self, forKey: .resetsAt)
-                let formatter = ISO8601DateFormatter()
-                formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                var date = reset.flatMap(formatter.date(from:))
-                if date == nil {
-                    formatter.formatOptions = [.withInternetDateTime]
-                    date = reset.flatMap(formatter.date(from:))
-                }
+                let date = reset.flatMap(ClaudeDesktopClient.date(from:))
                 fable = ClaudeFableWindow(
                     model: model,
                     window: ClaudeUsageWindow(
                         usedPercentage: try? values.decode(Double.self, forKey: .percent), resetsAt: date?.timeIntervalSince1970))
             }
         }
+        struct LimitKind: Decodable {
+            let kind: String
+        }
         struct Envelope: Decodable {
+            let noFiveHourLimit: Bool
             let five: Window?
             let seven: Window?
             let fable: [ClaudeFableWindow]
@@ -125,6 +143,11 @@ struct ClaudeDesktopClient: Sendable {
                 let values = try decoder.container(keyedBy: CodingKeys.self)
                 five = try? values.decode(Window.self, forKey: .five)
                 seven = try? values.decode(Window.self, forKey: .seven)
+                // Verified Ultra accounts have no session limit. Require Claude's complete limits list to say so;
+                // a missing or malformed five-hour value alone stays "not reported".
+                let kinds = (try? values.decode([LimitKind].self, forKey: .limits))?.map(\.kind) ?? []
+                let fiveHourIsNull = (try? values.decodeNil(forKey: .five)) ?? !values.contains(.five)
+                noFiveHourLimit = fiveHourIsNull && kinds.contains("weekly_all") && !kinds.contains("session")
                 let scoped = (try? values.decode([ScopedLimit].self, forKey: .limits))?.compactMap(\.fable) ?? []
                 // Conflicting duplicates are unavailable, never combined or selected by array order.
                 fable = ClaudeFableWindow.Model.allCases.compactMap { model in
@@ -138,7 +161,8 @@ struct ClaudeDesktopClient: Sendable {
         do {
             let envelope = try JSONDecoder().decode(Envelope.self, from: data)
             let report = ClaudeUsageReport(
-                receivedAt: now, fiveHour: envelope.five?.value, sevenDay: envelope.seven?.value, fableWeekly: envelope.fable)
+                receivedAt: now, fiveHour: envelope.five?.value, sevenDay: envelope.seven?.value, fableWeekly: envelope.fable,
+                noFiveHourLimit: envelope.noFiveHourLimit)
             guard report.hasUsage else { throw ClaudeDesktopError.invalidResponse }
             return report
         } catch { throw ClaudeDesktopError.invalidResponse }

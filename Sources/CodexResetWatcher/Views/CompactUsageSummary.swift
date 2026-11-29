@@ -31,7 +31,9 @@ struct CompactUsageSummary: View {
                 }
                 provider("Claude", image: ProviderMark.claude) {
                     if let report = claudeStore.report {
-                        claudeRow("5-hour limit", window: report.fiveHour)
+                        if !report.noFiveHourLimit {
+                            claudeRow("5-hour limit", window: report.fiveHour)
+                        }
                         claudeRow("Weekly limit", window: report.sevenDay)
                         ForEach(report.fableWeekly) { fable in
                             claudeRow("\(fable.model.rawValue) weekly", window: fable.window)
@@ -42,6 +44,7 @@ struct CompactUsageSummary: View {
                             .help(
                                 [claudeStore.receiptLabel, claudeStore.errorMessage, claudeStore.statusTitle].compactMap { $0 }.joined(
                                     separator: "\n"))
+                        ClaudeLimitResetRows(store: claudeStore)
                     } else {
                         Text(claudeStore.statusTitle)
                             .font(CodexStyle.Typography.caption)

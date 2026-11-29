@@ -190,8 +190,9 @@ Codex usage limits and reset credits. Keep changes scoped to that product.
 
 - Claude monitoring offers optional Desktop login polling or the terminal
   status-line feed. Keep sources independent; disconnect before switching.
-- Desktop requests are GET-only to the exact claude.ai organization usage URL,
-  with redirects rejected. Read only the two required Claude cookies; verify
+- Desktop requests are GET-only to the exact claude.ai organization usage URL
+  and that same URL with `?cedar_ember=1&skip_spend=1` (limit resets, every 30
+  minutes), with redirects rejected. Never POST to use a reset. Read only the two required Claude cookies; verify
   encrypted domain binding and reject unsupported schemas. Credentials, raw
   responses, and Desktop reports stay in memory. Never print Keychain secrets
   or session cookies. Only explicit Connect/Reconnect may prompt for Keychain.

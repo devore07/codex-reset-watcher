@@ -99,7 +99,9 @@ This source reads only `sessionKey` and `lastActiveOrg` from Claude Desktop's
 local cookie database, opened read-only, and uses macOS Keychain to decrypt
 Chromium v10 cookies (supported database schemas 23 and 24). Schema 24's domain
 hash is verified. It sends the session cookie over HTTPS only to
-`https://claude.ai/api/organizations/<organization>/usage`. Redirects are refused.
+`https://claude.ai/api/organizations/<organization>/usage`, plus the same address
+with `?cedar_ember=1&skip_spend=1` every 30 minutes to list limit resets. The
+watcher never uses a reset. Redirects are refused.
 This is an **unofficial internal endpoint**, not a supported Anthropic public API;
 login, encryption, or endpoint changes may stop the connection from working.
 

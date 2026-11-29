@@ -10,7 +10,15 @@ enum ClaudeUsageSource: String, CaseIterable, Identifiable {
 
 @MainActor
 final class ClaudeUsageStore: ObservableObject {
-    @Published private(set) var report: ClaudeUsageReport?
+    @Published private(set) var report: ClaudeUsageReport? {
+        didSet {
+            if report == nil {
+                limitResets = nil
+                lastResetsCheck = nil
+            }
+        }
+    }
+    @Published private var limitResets: [ClaudeLimitReset]?
     @Published private(set) var connected = false
     @Published private(set) var configurationChanged = false
     @Published private(set) var errorMessage: String?
@@ -27,6 +35,7 @@ final class ClaudeUsageStore: ObservableObject {
     var desktopClient = ClaudeDesktopClient()
     private var desktopFingerprint: Data?
     private var lastDesktopAttempt: Date?
+    private var lastResetsCheck: Date?
     private var retryAfter: Date?
     private var desktopGeneration = UUID()
     private var desktopEnabledURL: URL { manager.directory.appendingPathComponent("desktop-enabled") }
@@ -67,6 +76,11 @@ final class ClaudeUsageStore: ObservableObject {
         if report.isOld(at: now) { return "Last reported" }
         if report.isPartial { return "Partial usage report" }
         return desktopEnabled ? "Checked via Claude Desktop" : "Reported by Claude Code"
+    }
+
+    /// Unexpired resets; nil means unknown, which is not zero.
+    var availableLimitResets: [ClaudeLimitReset]? {
+        limitResets?.filter { $0.expiresAt.map { $0 > now } ?? true }
     }
 
     var receiptLabel: String? {
@@ -161,7 +175,9 @@ final class ClaudeUsageStore: ObservableObject {
             guard generation == desktopGeneration else { return }
             if auth.fingerprint != desktopFingerprint { report = nil }
             desktopFingerprint = auth.fingerprint
-            let incoming = try await Task.detached { try await client.fetch(session: auth) }.value
+            // Resets change rarely, so check them every 30 minutes rather than on each usage poll.
+            let includeResets = lastResetsCheck.map { Date().timeIntervalSince($0) >= 1800 } ?? true
+            let incoming = try await Task.detached { try await client.fetch(session: auth, includeResets: includeResets) }.value
             guard generation == desktopGeneration else { return }
             if connecting {
                 // Switching sources requires disconnecting the terminal feed first.
@@ -176,6 +192,10 @@ final class ClaudeUsageStore: ObservableObject {
                 setupMessage = "Connected to Claude Desktop. Usage checks run every five minutes."
             }
             report = incoming.report
+            if includeResets {
+                limitResets = incoming.resets
+                lastResetsCheck = Date()
+            }
             connected = true
             configurationChanged = false
             errorMessage = nil
