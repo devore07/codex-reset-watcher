@@ -29,7 +29,6 @@ struct ClaudeUsageRows: View {
                         "Fable weekly", window: nil, symbol: "sparkles",
                         missingLabel: store.desktopEnabled ? "Not reported by Claude" : "Not supplied by CLI feed")
                 }
-                ClaudeLimitResetRows(store: store, summaryOnly: openDetails != nil)
                 if let receipt = store.receiptLabel {
                     HStack {
                         Text(receipt)
@@ -95,6 +94,7 @@ struct ClaudeDetailView: View {
                     .font(CodexStyle.Typography.body)
                     .foregroundStyle(CodexPalette.secondaryText)
                 ClaudeUsageRows(store: store)
+                ClaudeResetSection(store: store)
                 Text(
                     (store.desktopEnabled || (!store.connected && store.selectedSource == .desktop))
                         ? "Checks the shared desktop and web subscription limits through Claude Desktop’s saved login every five minutes. Refresh requests a new reading. This uses an unofficial interface that may change."

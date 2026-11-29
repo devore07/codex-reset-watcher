@@ -154,7 +154,8 @@ you using Claude Code CLI for your work.
 
 The terminal source shows five-hour and weekly remaining percentages,
 reset times, and when a local report was received. The menu-bar title alternates
-Codex and connected Claude weekly capacity. They appear as separate groups in
+Codex and connected Claude weekly capacity, or holds one when **Settings → Menu
+bar** says so, which also hides the other in the dropdown. They appear as separate groups in
 the dropdown; select **Claude subscription** in the desktop sidebar for setup.
 
 **Terminal Claude Code 2.1.251 or later is required. The Claude desktop Code tab
@@ -221,7 +222,7 @@ Use Xcode 26 or newer (CI and releases select Xcode 26.3). The deployment minimu
 remains macOS 14; modern appearance APIs have runtime fallbacks.
 
 ```bash
-git clone https://github.com/devore07/codex-reset-watcher.git
+git clone <URL of this repository>
 cd codex-reset-watcher
 ./script/build_and_run.sh --package
 open "dist/Codex Reset Watcher.app"
@@ -368,7 +369,7 @@ See [PRIVACY.md](PRIVACY.md).
 
 ## Limitations
 
-- This is unofficial and not affiliated with OpenAI.
+- This is unofficial and not affiliated with or endorsed by OpenAI or Anthropic.
 - The endpoints are internal and may change without notice.
 - Usage and reset-credit fields may differ by Codex plan, account type, region, or app version.
 - The release app is ad-hoc signed unless a maintainer publishes a Developer ID notarized build.
@@ -400,4 +401,7 @@ python3 -m pip install pillow
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). This is a modified version of
+[Codex Reset Watcher](https://github.com/jordan-edai/codex-reset-watcher),
+copyright (c) 2026 Jordan Wilson, maintained separately from the original project.
+Provider marks are covered by [their own notices](Assets/ProviderMarks/README.md).

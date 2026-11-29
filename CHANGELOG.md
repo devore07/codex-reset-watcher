@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.11.4
+
+- Show Claude limit resets as cards with expiry urgency beside the Codex resets
+  in the Detailed menu and dashboard, and in a matching panel in Compact.
+- Add Claude reset advice beside Codex's in the Detailed menu and dashboard. It
+  matches each reset to the limit it restores.
+- Include the MIT license in the app, credit the original project in the README,
+  and document the Claude connection in the privacy and security notes.
+- Add **Settings → Menu bar** to hold Codex or Claude in the menu bar instead of
+  alternating, and hide the other one in the dropdown. The default shows both.
+
 ## v0.11.3
 
 - Show available Claude limit resets and their expiry dates with the Claude

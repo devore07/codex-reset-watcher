@@ -73,6 +73,7 @@ jobs:
           test -f "$APP_BUNDLE/Contents/Resources/UsageHeader.png"
           test -f "$APP_BUNDLE/Contents/Resources/OpenAI.pdf"
           test -f "$APP_BUNDLE/Contents/Resources/Claude.pdf"
+          cmp LICENSE "$APP_BUNDLE/Contents/Resources/LICENSE.txt"
           /usr/bin/plutil -lint "$INFO_PLIST"
 
           APP_BINARY="$APP_BUNDLE/Contents/MacOS/CodexResetWatcher"

@@ -222,12 +222,9 @@ final class ClaudeDesktopTests: XCTestCase {
         store.desktopClient = ClaudeDesktopClient(credentials: credentials, perform: { await respond($0, 200) })
         await store.connectDesktop()
         XCTAssertEqual(store.availableLimitResets?.count, 1, "Expired resets are not shown")
-        let rows = NSHostingView(rootView: ClaudeLimitResetRows(store: store).frame(width: 250)).fittingSize
-        let summary = NSHostingView(rootView: ClaudeLimitResetRows(store: store, summaryOnly: true).frame(width: 300)).fittingSize
-        XCTAssertGreaterThan(summary.height, 0)
-        XCTAssertLessThanOrEqual(summary.height, 24)
-        XCTAssertGreaterThan(rows.height, summary.height)
-        XCTAssertLessThanOrEqual(rows.height, 60, "A reset row must stay on one line in the menu column")
+        XCTAssertEqual(store.limitResetCards.map(\.title), ["Weekly"])
+        XCTAssertEqual(store.limitResetCountLabel, "1 available")
+        XCTAssertEqual(store.nudge?.tier, .unavailable, "The fixture's weekly reset time has passed")
         await store.refreshDesktop(force: true)
         let count = await counter.value
         XCTAssertEqual(count, 1)
@@ -239,6 +236,97 @@ final class ClaudeDesktopTests: XCTestCase {
         XCTAssertNotNil(store.report)
         XCTAssertNil(store.errorMessage)
         XCTAssertNil(store.availableLimitResets)
+        XCTAssertEqual(store.limitResetCountLabel, "Count unavailable")
+        XCTAssertTrue(store.limitResetCards.isEmpty)
+    }
+
+    @MainActor
+    func testMenusWithResetCardsForBothProvidersStayBounded() async throws {
+        let credentials = try database()
+        let root = credentials.database.deletingLastPathComponent()
+        try Data(#"{"tokens":{"access_token":"synthetic-test-value","account_id":"fixture"}}"#.utf8).write(
+            to: root.appendingPathComponent("auth.json"))
+        let expiry = ISO8601DateFormatter().string(from: Date().addingTimeInterval(86_000))
+        let reset = Date().addingTimeInterval(3600).timeIntervalSince1970
+        let codex = ResetCreditsStore(
+            client: CodexAPIClient(
+                codexHome: root,
+                perform: { request in
+                    if request.url!.path.hasSuffix("/usage") {
+                        return Self.reply(
+                            request,
+                            "{\"rate_limit\":{\"allowed\":true,\"primary_window\":{\"used_percent\":40,\"limit_window_seconds\":604800,\"reset_at\":\(reset)}}}"
+                        )
+                    }
+                    let credits = (1...4).map { "{\"id\":\"f-\($0)\",\"status\":\"available\",\"expires_at\":\"\(expiry)\"}" }
+                    return Self.reply(request, "{\"available_count\":4,\"credits\":[\(credits.joined(separator: ","))]}")
+                }),
+            snapshotPersistence: AccountSnapshotPersistence(fileURL: root.appendingPathComponent("snapshots.json"), salt: "test"))
+        await codex.refresh()
+        XCTAssertEqual(codex.availableCount, 4)
+        let claude = ClaudeUsageStore(manager: ClaudeConnectionManager(directory: root.appendingPathComponent("watcher")))
+        claude.desktopClient = ClaudeDesktopClient(
+            credentials: credentials,
+            perform: { request in
+                if request.url?.query == nil {
+                    return Self.reply(
+                        request,
+                        #"{"seven_day":{"utilization":20,"resets_at":"2099-01-01T00:00:00Z"},"limits":[{"kind":"weekly_all"},{"kind":"weekly_scoped","scope":{"model":{"display_name":"Fable"}},"percent":10}]}"#
+                    )
+                }
+                let grants = ["[\"seven_day\"]", "[\"five_hour\"]", "[\"five_hour\",\"seven_day\"]", "[]"].map {
+                    "{\"resets_left\":3,\"ends_at\":\"\(expiry)\",\"clears\":\($0)}"
+                }
+                return Self.reply(request, "{\"cedar_ember\":{\"eligible\":true,\"grants\":[\(grants.joined(separator: ","))]}}")
+            })
+        await claude.connectDesktop()
+        XCTAssertEqual(claude.limitResetCards.count, 4)
+        XCTAssertEqual(claude.limitResetCount, 12)
+        let received = try XCTUnwrap(claude.report).receiptDate
+        claude.reload(at: received.addingTimeInterval(330))
+        XCTAssertEqual(claude.nudge?.tier, .expiringReset, "Advice must not blank while the five-minute check is in flight")
+        claude.reload(at: received.addingTimeInterval(360))
+        XCTAssertEqual(claude.nudge?.tier, .unavailable)
+        claude.reload(at: received)
+        let suite = "menu-provider-test-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var heights: [String: CGFloat] = [:]
+        for provider in MenuBarProvider.allCases {
+            defaults.set(provider.rawValue, forKey: MenuBarProvider.key)
+            let detailedWidth = provider == .alternate ? CodexStyle.Size.multiProviderMenuWidth : CodexStyle.Size.menuWidth
+            for (mode, width, bound) in [
+                ("compact", CodexStyle.Size.compactMenuWidth, 560.0), ("detailed", detailedWidth, 900.0)
+            ] {
+                let menu = MenuBarStatusView(
+                    store: codex, claudeStore: claude, mainWindowController: MainWindowController(),
+                    appearanceModeRawValue: .constant("auto"), menuViewModeRawValue: .constant(mode)
+                ).defaultAppStorage(defaults)
+                let name = "\(provider.rawValue)-\(mode)"
+                let size = NSHostingView(rootView: menu).fittingSize
+                heights[name] = size.height
+                XCTAssertEqual(size.width, width, accuracy: 1, name)
+                XCTAssertLessThanOrEqual(size.height, bound, name)
+                if let output = ProcessInfo.processInfo.environment["CODEX_UI_TEST_OUTPUT"] {
+                    let renderer = ImageRenderer(content: menu.background(Color.white))
+                    renderer.scale = 1.5
+                    if let tiff = renderer.nsImage?.tiffRepresentation,
+                        let data = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+                    {
+                        try data.write(to: URL(fileURLWithPath: output).appendingPathComponent("reset-cards-\(name).png"))
+                    }
+                }
+            }
+        }
+        // The fixture has fewer Codex limits, so hiding Claude must shrink Compact.
+        XCTAssertLessThan(try XCTUnwrap(heights["codex-compact"]), try XCTUnwrap(heights["alternate-compact"]))
+    }
+
+    private static func reply(_ request: URLRequest, _ json: String) -> (Data, URLResponse) {
+        (
+            Data(json.utf8),
+            HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
+        )
     }
 
     func testRequestsAreReadOnlyScopedAndRejectFailures() async throws {

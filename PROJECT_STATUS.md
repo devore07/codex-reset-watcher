@@ -11,7 +11,7 @@ read-only, and local-first.
 Repository:
 
 ```text
-https://github.com/devore07/codex-reset-watcher
+See this repository's own GitHub page.
 ```
 
 Release target (verify publication on GitHub):

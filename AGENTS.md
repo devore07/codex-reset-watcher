@@ -31,6 +31,9 @@ Codex usage limits and reset credits. Keep changes scoped to that product.
   using OpenAI knot/Claude starburst template images, service names, percentages
   and reset weekdays.
   Stay on Codex when Claude is disconnected. Keep rotation independent of refresh.
+  Settings > Menu bar can hold Codex or Claude instead of alternating; a held
+  provider stays even without a reading. The dropdown hides the
+  other provider; the desktop dashboard still shows both.
   Both providers' old/failed readings append `*`; passed resets show `--% | updating`.
   Never substitute banked reset counts, account labels, five-hour or Fable data.
 - There is temporarily no menu-title metric selector while Codex does not return
@@ -83,7 +86,8 @@ Codex usage limits and reset credits. Keep changes scoped to that product.
   screen-sized frame, forced viewport, `ScrollView`, or `ViewThatFits` wrapper
   that stretches it beyond the height its visible rows require.
 - Menu section order is fixed: `Display settings`, `Current limits`, then
-  `Banked Resets Expiration`, followed by the usage nudge.
+  `Banked Resets Expiration`, followed by the usage nudges. Claude advice needs the
+  Desktop source and counts only resets that restore the limit in question.
 - Cached snapshots and their cleanup actions belong only in the full desktop
   app. Do not add them back to the menu dropdown.
 - The active account label can come from the usage response email, local

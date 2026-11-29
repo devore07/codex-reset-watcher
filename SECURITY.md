@@ -71,8 +71,16 @@ Codex Reset Watcher:
 - uses a dedicated stateless URL session without shared cookies, URL cache, or
   credential persistence for refresh calls
 
+With the optional Claude Desktop connection, it also:
+
+- sends the Claude session cookie only to the exact claude.ai organization usage
+  URL, with no query or with `?cedar_ember=1&skip_spend=1`, as GET requests
+- refuses redirects and discards a response if the Claude login changed meanwhile
+- keeps the cookie, Keychain key, organization ID and raw responses in memory
+- never sends the request that uses a Claude limit reset
+
 Each refresh loads one auth context and uses it for both usage and reset-credit
 requests so the app does not mix account identities if Codex Desktop changes
 login mid-refresh.
 
-The endpoint is internal and may change without notice.
+The Codex and Claude endpoints are internal and may change without notice.
