@@ -343,6 +343,28 @@ final class AccountSnapshotStoreTests: XCTestCase {
         XCTAssertFalse(store.detail(for: .active).resetCountState.isKnown)
     }
 
+    @MainActor
+    func testResetRowsKeepMissingExpiriesAndHonorLimit() {
+        func detail(credits: Int, state: ResetCountState) -> AccountDetailState {
+            AccountDetailState(
+                selection: .active, snapshotID: nil, accountLabel: "", planLabel: "", statusTitle: "", statusDetail: "",
+                lastChecked: nil, availableCount: 0, resetCountState: state, liveState: .live, staleSnapshotCount: 0,
+                credits: (0..<credits).map { ResetCreditDisplay(id: "credit-\($0)", title: nil, expiresAt: nil, isAvailable: true) },
+                usageWindows: [], nudge: UsageNudge(tier: .unavailable, title: "", message: "", detail: ""),
+                errorMessages: [], isActive: true, isCached: false, isStale: false, isRefreshing: false, canRefresh: true,
+                canForget: false, refreshActionTitle: "")
+        }
+        let missing = detail(credits: 2, state: .known(6))
+        XCTAssertEqual(missing.totalResetCount, 6)
+        XCTAssertEqual(missing.resetRows().map(\.ordinal), [1, 2, 3, 4, 5, 6])
+        XCTAssertEqual(missing.resetRows(limit: 4).map { $0.credit?.id }, ["credit-0", "credit-1", nil, nil])
+        XCTAssertEqual(Set(missing.resetRows().map(\.id)).count, 6)
+        XCTAssertEqual(detail(credits: 3, state: .known(1)).resetRows().count, 3)
+        XCTAssertEqual(detail(credits: 1, state: .unavailable).resetRows().count, 1)
+        XCTAssertTrue(detail(credits: 0, state: .known(0)).resetRows().isEmpty)
+        XCTAssertTrue(detail(credits: 0, state: .loading).resetRows().isEmpty)
+    }
+
     func testRefreshPersistsSafeSnapshotForActiveAccount() async throws {
         let harness = try StoreHarness()
         let store = ResetCreditsStore(client: harness.client(accountID: "acct_a"), snapshotPersistence: harness.persistence)

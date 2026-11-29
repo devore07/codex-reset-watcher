@@ -32,4 +32,33 @@ final class AppDelegateTests: XCTestCase {
         }
         XCTAssertFalse(AppDelegate().applicationShouldTerminateAfterLastWindowClosed(app))
     }
+
+    func testOnlyLoginLaunchesSkipActivation() {
+        func openEvent(_ property: OSType?) -> NSAppleEventDescriptor {
+            let event = NSAppleEventDescriptor(
+                eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEOpenApplication), targetDescriptor: nil,
+                returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+            if let property {
+                event.setParam(NSAppleEventDescriptor(enumCode: property), forKeyword: AEKeyword(keyAEPropData))
+            }
+            return event
+        }
+        XCTAssertTrue(AppDelegate.isLoginLaunch(openEvent(OSType(keyAELaunchedAsLogInItem))))
+        XCTAssertFalse(AppDelegate.isLoginLaunch(openEvent(nil)))
+        XCTAssertFalse(AppDelegate.isLoginLaunch(nil))
+    }
+
+    @MainActor
+    func testReopenShowsDashboardAndFallsBackBeforeItIsReady() {
+        let originalPolicy = NSApplication.shared.activationPolicy()
+        defer { NSApplication.shared.setActivationPolicy(originalPolicy) }
+        let delegate = AppDelegate()
+        XCTAssertTrue(delegate.applicationShouldHandleReopen(.shared, hasVisibleWindows: false))
+        var shown = 0
+        delegate.showMainWindow = { shown += 1 }
+        for visible in [false, true] {
+            XCTAssertFalse(delegate.applicationShouldHandleReopen(.shared, hasVisibleWindows: visible))
+        }
+        XCTAssertEqual(shown, 2)
+    }
 }

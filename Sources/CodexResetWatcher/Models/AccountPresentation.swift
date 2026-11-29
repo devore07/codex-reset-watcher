@@ -67,4 +67,27 @@ struct AccountDetailState: Identifiable {
     var id: String {
         selection.id
     }
+
+    var totalResetCount: Int {
+        max(credits.count, resetCountState.count ?? 0)
+    }
+
+    /// One row per banked reset; `credit` is nil when Codex reports more resets than expiry dates.
+    func resetRows(limit: Int = .max) -> [ResetRow] {
+        (0..<min(limit, totalResetCount)).map { index in
+            ResetRow(ordinal: index + 1, credit: index < credits.count ? credits[index] : nil)
+        }
+    }
+}
+
+struct ResetRow: Identifiable, Equatable {
+    /// How many reset rows the menu layouts show before offering the full list.
+    static let menuLimit = 4
+
+    let ordinal: Int
+    let credit: ResetCreditDisplay?
+
+    var id: String {
+        credit?.id ?? "missing-\(ordinal)"
+    }
 }

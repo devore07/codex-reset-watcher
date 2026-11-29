@@ -9,6 +9,7 @@ struct CodexResetWatcherApp: App {
     @StateObject private var store = ResetCreditsStore()
     @StateObject private var claudeStore = ClaudeUsageStore()
     @StateObject private var mainWindowController = MainWindowController()
+    @Environment(\.openWindow) private var openWindow
     @StateObject private var notifications = UsageNotifications()
 
     private var appearanceMode: CodexAppearanceMode {
@@ -81,6 +82,9 @@ struct CodexResetWatcherApp: App {
                 }
         } label: {
             WeeklyMenuBarLabel(store: store, claudeStore: claudeStore)
+                .onAppear {
+                    appDelegate.showMainWindow = { mainWindowController.show { openWindow(id: "main") } }
+                }
                 .onReceive(claudeStore.$now) { now in
                     Task { await notifications.check(codex: store, claude: claudeStore, now: now) }
                 }

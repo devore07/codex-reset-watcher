@@ -107,13 +107,10 @@ struct CompactUsageSummary: View {
                 Text(resetCountLabel).font(CodexStyle.Typography.caption)
                     .foregroundStyle(CodexPalette.secondaryText)
             }
-            ForEach(Array(detail.credits.prefix(4).enumerated()), id: \.element.id) { index, credit in
-                expiryRow(index + 1, date: credit.expiresAt)
+            ForEach(detail.resetRows(limit: ResetRow.menuLimit)) { row in
+                expiryRow(row.ordinal, date: row.credit?.expiresAt)
             }
-            ForEach(0..<max(0, min(4, detail.resetCountState.count ?? 0) - detail.credits.prefix(4).count), id: \.self) { offset in
-                expiryRow(detail.credits.count + offset + 1, date: nil)
-            }
-            if max(detail.credits.count, detail.resetCountState.count ?? 0) > 4 {
+            if detail.totalResetCount > ResetRow.menuLimit {
                 Button("Show all reset expirations", action: onShowAllResets)
                     .font(CodexStyle.Typography.caption)
             }

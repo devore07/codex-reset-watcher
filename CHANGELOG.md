@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.11.2
+
+- Opening the app again from Spotlight, Finder or the Dock now shows the
+  dashboard, including when its window is closed and the Dock icon is hidden.
+  Reopening no longer brings a hidden Dock icon back.
+- Do not take focus from other apps when macOS starts the watcher at login.
+- Use one shared rule for banked reset rows and missing expiry dates in the
+  compact menu, detailed menu and dashboard.
+
 ## v0.11.1
 
 - Keep the last valid Claude Code usage when another terminal session starts
