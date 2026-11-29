@@ -164,6 +164,16 @@ Codex usage limits and reset credits. Keep changes scoped to that product.
 
 ## Git And Workspace Rules
 
+- All pushes must stay in the user's fork:
+  `https://github.com/devore07/codex-reset-watcher`.
+- Never push through the remote named `origin`, even if it currently points to
+  the user's fork. Use an explicitly verified fork URL or a dedicated `fork`
+  remote instead. Verify the push destination before every push; do not use a
+  bare `git push` that relies on default remote configuration.
+- Never push to the original project, `jordan-edai/codex-reset-watcher`, through
+  `upstream`, another remote name, or a direct URL. Treat it as read-only.
+- Keep pull requests, merges, tags, and releases in the user's fork as well.
+  These destination restrictions apply to the release checklist below.
 - Keep this project open source.
 - Use branches for changes, open PRs, wait for CI, then merge and release when
   the user-facing app changes.
