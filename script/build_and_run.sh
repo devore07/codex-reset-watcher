@@ -54,6 +54,15 @@ mkdir -p "$APP_MACOS" "$APP_RESOURCES" "$APP_HELPERS"
 cp "$BUILD_BINARY" "$APP_BINARY"
 cp "$HELPER_BINARY" "$APP_HELPERS/ClaudeUsageBridge"
 chmod +x "$APP_BINARY"
+# Xcode 27 SwiftPM records the minimum macOS as the SDK; macOS then draws the dashboard over its title bar buttons.
+SDK_VERSION="$(/usr/bin/xcrun --sdk macosx --show-sdk-version)"
+RECORDED_SDKS="$(/usr/bin/xcrun vtool -show-build "$APP_BINARY" | /usr/bin/awk '$1 == "sdk" { print $2 }' | /usr/bin/sort -u)"
+if [[ "$RECORDED_SDKS" != "$SDK_VERSION" ]]; then
+  # The app is re-signed below, so vtool's invalid-signature warning does not apply.
+  /usr/bin/xcrun vtool -set-build-version macos "$MIN_SYSTEM_VERSION" "$SDK_VERSION" -replace \
+    -output "$APP_BINARY.stamped" "$APP_BINARY"
+  mv "$APP_BINARY.stamped" "$APP_BINARY"
+fi
 chmod +x "$APP_HELPERS/ClaudeUsageBridge"
 if [[ "$CONFIGURATION" == "release" ]]; then
   /usr/bin/strip -S -x "$APP_BINARY"

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Background Claude checks no longer open a Keychain prompt, for example at the
+  first launch after an update. Claude shows **Reconnect Desktop** instead, and
+  only Connect or Reconnect asks for access.
+- Show the dashboard's close, minimize and zoom buttons in apps built locally
+  with Xcode 27. Published downloads were not affected.
+
 ## v0.11.4
 
 - Show Claude limit resets as cards with expiry urgency beside the Codex resets

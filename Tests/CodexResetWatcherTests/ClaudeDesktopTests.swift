@@ -117,6 +117,20 @@ final class ClaudeDesktopTests: XCTestCase {
         XCTAssertThrowsError(try database(extra: "UPDATE meta SET value='25';").load())
     }
 
+    func testBackgroundKeychainReadsCannotPromptAndRestoreInteraction() throws {
+        func interactionAllowed() -> Bool {
+            var allowed = DarwinBoolean(false)
+            XCTAssertEqual(SecKeychainGetUserInteractionAllowed(&allowed), errSecSuccess)
+            return allowed.boolValue
+        }
+        let inside = try ClaudeDesktopCredentials.withoutKeychainPrompts { interactionAllowed() }
+        XCTAssertFalse(inside)
+        XCTAssertTrue(interactionAllowed())
+        XCTAssertThrowsError(
+            try ClaudeDesktopCredentials.withoutKeychainPrompts { throw ClaudeDesktopError.keychainAccess })
+        XCTAssertTrue(interactionAllowed())
+    }
+
     func testEncryptedCookieChecksHostAndVersion() throws {
         let key = try ClaudeDesktopCredentials.deriveKey(Data("test-password".utf8))
         let plain = Data(SHA256.hash(data: Data(".claude.ai".utf8))) + Data("synthetic-session".utf8)
