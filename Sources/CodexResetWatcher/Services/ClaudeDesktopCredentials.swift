@@ -1,7 +1,6 @@
 import CommonCrypto
 import CryptoKit
 import Foundation
-import LocalAuthentication
 import SQLite3
 import Security
 
@@ -81,20 +80,27 @@ struct ClaudeDesktopCredentials: Sendable {
     }
 
     static func readPassword(allowInteraction: Bool) throws -> Data {
+        guard allowInteraction else {
+            return try withoutKeychainPrompts { try readPassword(allowInteraction: true) }
+        }
         var result: CFTypeRef?
-        let context = LAContext()
-        context.interactionNotAllowed = !allowInteraction
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "Claude Safe Storage",
             kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-            kSecUseAuthenticationContext as String: context
+            kSecMatchLimit as String: kSecMatchLimitOne
         ]
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
             let data = result as? Data, !data.isEmpty
         else { throw ClaudeDesktopError.keychainAccess }
         return data
+    }
+
+    /// Claude's file-based Keychain item ignores LAContext.interactionNotAllowed; only this process-wide switch works.
+    static func withoutKeychainPrompts<T>(_ body: () throws -> T) throws -> T {
+        guard SecKeychainSetUserInteractionAllowed(false) == errSecSuccess else { throw ClaudeDesktopError.keychainAccess }
+        defer { SecKeychainSetUserInteractionAllowed(true) }
+        return try body()
     }
 
     static func deriveKey(_ password: Data) throws -> Data {

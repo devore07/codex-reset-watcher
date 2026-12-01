@@ -26,8 +26,13 @@ HEADER_ARTWORK="$ROOT_DIR/Assets/UsageHeader.png"
 
 pkill -x "$PRODUCT_NAME" >/dev/null 2>&1 || true
 
+# Xcode 27 SwiftPM records the minimum macOS as the SDK; macOS then draws the dashboard over its title bar buttons.
+SDK_VERSION="$(/usr/bin/xcrun --sdk macosx --show-sdk-version)"
+LINK_ARGS=(-Xlinker -platform_version -Xlinker macos -Xlinker "$MIN_SYSTEM_VERSION" -Xlinker "$SDK_VERSION")
+
 if [[ "$CONFIGURATION" == "release" ]]; then
   RELEASE_BUILD_ARGS=(
+    "${LINK_ARGS[@]}"
     --scratch-path "$SCRATCH_PATH"
     --jobs "$SWIFT_BUILD_JOBS"
     -c release
@@ -39,7 +44,7 @@ if [[ "$CONFIGURATION" == "release" ]]; then
   BUILD_BINARY="$BUILD_BIN_PATH/$PRODUCT_NAME"
   HELPER_BINARY="$BUILD_BIN_PATH/ClaudeUsageBridge"
 else
-  swift build --scratch-path "$SCRATCH_PATH" --jobs "$SWIFT_BUILD_JOBS"
+  swift build "${LINK_ARGS[@]}" --scratch-path "$SCRATCH_PATH" --jobs "$SWIFT_BUILD_JOBS"
   BUILD_BINARY="$SCRATCH_PATH/debug/$PRODUCT_NAME"
   HELPER_BINARY="$SCRATCH_PATH/debug/ClaudeUsageBridge"
 fi
@@ -52,6 +57,10 @@ fi
 rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_MACOS" "$APP_RESOURCES" "$APP_HELPERS"
 cp "$BUILD_BINARY" "$APP_BINARY"
+if /usr/bin/vtool -show-build "$APP_BINARY" | /usr/bin/awk -v sdk="$SDK_VERSION" '$1 == "sdk" && $2 != sdk { bad = 1 } END { exit !bad }'; then
+  echo "Executable does not record SDK $SDK_VERSION; title bar buttons would be hidden." >&2
+  exit 1
+fi
 cp "$HELPER_BINARY" "$APP_HELPERS/ClaudeUsageBridge"
 chmod +x "$APP_BINARY"
 chmod +x "$APP_HELPERS/ClaudeUsageBridge"
