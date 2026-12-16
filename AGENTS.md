@@ -255,7 +255,8 @@ plutil -extract CFBundleShortVersionString raw -o - \
 6. Merge to `main`.
 7. Wait for main CI.
 8. Tag the release, for example `v0.2.2`.
-9. Upload a versioned zip only, for example
-   `Codex.Reset.Watcher.v0.2.2.zip`.
+9. Keep the GitHub release in draft until the versioned ZIP and its matching
+   signed `appcast.xml` are ready. Follow the local signing steps in
+   `CONTRIBUTING.md`. Never expose the private update key to CI.
 10. Inspect packaged release strings for real emails, full account IDs,
     JWT-looking strings, token prefixes, local auth paths, and raw endpoint JSON.

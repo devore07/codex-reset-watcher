@@ -2,6 +2,8 @@
 
 ## v0.11.5
 
+- Add **Check for Updates…** and an optional daily check for signed stable
+  releases from this fork. Installation and relaunch require confirmation.
 - Show account-wide Codex blocks next to usage. Mark old readings and hide
   percentages after a reset across the menu, dashboard and advice.
 - Treat missing counts as unknown, suppress conflicting expiry dates and

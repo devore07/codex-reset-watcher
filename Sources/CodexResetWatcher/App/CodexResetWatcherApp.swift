@@ -11,6 +11,7 @@ struct CodexResetWatcherApp: App {
     @StateObject private var mainWindowController = MainWindowController()
     @Environment(\.openWindow) private var openWindow
     @StateObject private var notifications = UsageNotifications()
+    @StateObject private var updates = AppUpdates()
 
     private var appearanceMode: CodexAppearanceMode {
         CodexAppearanceMode(rawValue: appearanceModeRawValue) ?? .auto
@@ -48,6 +49,10 @@ struct CodexResetWatcherApp: App {
         )
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…", action: updates.check)
+                    .disabled(!updates.canCheck)
+            }
             CommandMenu("Codex Reset Watcher") {
                 Button("Refresh") {
                     claudeStore.requestRefresh()
@@ -67,19 +72,19 @@ struct CodexResetWatcherApp: App {
                 appearanceModeRawValue: $appearanceModeRawValue,
                 menuViewModeRawValue: $menuViewModeRawValue
             )
-                .preferredColorScheme(appearanceMode.colorScheme)
-                .onAppear {
-                    applyAppearanceMode()
-                    claudeStore.reload()
-                }
-                .onChange(of: appearanceModeRawValue) {
-                    applyAppearanceMode()
-                }
-                .task {
-                    store.start()
-                    claudeStore.start()
-                    claudeStore.reload()
-                }
+            .preferredColorScheme(appearanceMode.colorScheme)
+            .onAppear {
+                applyAppearanceMode()
+                claudeStore.reload()
+            }
+            .onChange(of: appearanceModeRawValue) {
+                applyAppearanceMode()
+            }
+            .task {
+                store.start()
+                claudeStore.start()
+                claudeStore.reload()
+            }
         } label: {
             WeeklyMenuBarLabel(store: store, claudeStore: claudeStore)
                 .onAppear {
@@ -92,7 +97,7 @@ struct CodexResetWatcherApp: App {
         .menuBarExtraStyle(.window)
 
         Settings {
-            WatcherSettingsView(notifications: notifications)
+            WatcherSettingsView(notifications: notifications, updates: updates)
                 .preferredColorScheme(appearanceMode.colorScheme)
         }
     }

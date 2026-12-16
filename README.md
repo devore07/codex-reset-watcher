@@ -228,6 +228,22 @@ The default GitHub build uses an ad-hoc signature. Gatekeeper may block a
 download. If you need a notarized app, check the release notes for a verified
 Developer ID build or build from reviewed source.
 
+## App updates
+
+Install the first updater-enabled build manually from
+[this fork's releases](https://github.com/devore07/codex-reset-watcher/releases).
+Older copies cannot update themselves. Keep the app in Applications.
+
+Choose **Check for Updates…** in the application menu or open **Settings →
+Updates** from the menu bar gear. **Check daily** starts off. Enabling it
+allows background checks while the watcher is running. To update, choose
+**Install Update**, then **Install and Relaunch** when you're ready.
+
+The app uses [Sparkle](https://sparkle-project.org/) to verify the signed
+release feed and ZIP. It accepts newer stable releases from this fork only.
+If verification fails, keep the installed copy and retry later. A release
+without a signed `appcast.xml` cannot deliver an in-app update.
+
 ## Build From Source
 
 Use Xcode 26 or newer (CI and releases select Xcode 26.3). The deployment minimum
@@ -241,6 +257,8 @@ open "dist/Codex Reset Watcher.app"
 ```
 
 The script uses SwiftPM and writes SwiftPM scratch files under `/tmp/codex-reset-watcher-build` to avoid file-provider issues in synced folders.
+The first Mac build downloads the checksum-pinned Sparkle 2.11.0 binary.
+The portable Claude helper has no Sparkle dependency.
 
 ### Verification
 
@@ -410,7 +428,9 @@ certificate and a stored `notarytool` Keychain profile, set
 to the profile name. Run `./script/package.sh --notarize` to sign the helper
 and app, submit the archive to Apple, staple the ticket and verify Gatekeeper
 acceptance after extracting the finished ZIP. Use the versioned ZIP printed by
-a successful run. The automated tag workflow builds its own ad-hoc ZIP.
+a successful run. The tag workflow stages an ad-hoc ZIP in a draft. Follow
+[the signing instructions](CONTRIBUTING.md#sign-and-publish-a-stable-update)
+before publishing the draft.
 
 Regenerate the icon:
 
@@ -425,3 +445,4 @@ MIT. See [LICENSE](LICENSE). This is a modified version of
 [Codex Reset Watcher](https://github.com/jordan-edai/codex-reset-watcher),
 copyright (c) 2026 Jordan Wilson, maintained separately from the original project.
 Provider marks are covered by [their own notices](Assets/ProviderMarks/README.md).
+The packaged app includes Sparkle's license in `Contents/Resources/Sparkle-LICENSE.txt`.
