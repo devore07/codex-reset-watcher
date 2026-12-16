@@ -121,7 +121,7 @@ final class UsageNotifications: ObservableObject {
                     alerts.append(alert)
                 }
             }
-            if claude.connected, let report = claude.report {
+            if claude.connected, let report = claude.report, !report.isOld(at: now) {
                 for (title, window) in [("5-hour limit", report.fiveHour), ("Weekly limit", report.sevenDay)] {
                     if let alert = UsageAlert.lowUsage(
                         scope: "claude|\(claude.sourceLabel)", provider: "Claude", window: title,

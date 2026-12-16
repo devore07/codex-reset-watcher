@@ -98,8 +98,11 @@ struct ClaudeDesktopCredentials: Sendable {
 
     /// Claude's file-based Keychain item ignores LAContext.interactionNotAllowed; only this process-wide switch works.
     static func withoutKeychainPrompts<T>(_ body: () throws -> T) throws -> T {
-        guard SecKeychainSetUserInteractionAllowed(false) == errSecSuccess else { throw ClaudeDesktopError.keychainAccess }
-        defer { SecKeychainSetUserInteractionAllowed(true) }
+        var previous = DarwinBoolean(false)
+        guard SecKeychainGetUserInteractionAllowed(&previous) == errSecSuccess,
+            SecKeychainSetUserInteractionAllowed(false) == errSecSuccess
+        else { throw ClaudeDesktopError.keychainAccess }
+        defer { SecKeychainSetUserInteractionAllowed(previous.boolValue) }
         return try body()
     }
 

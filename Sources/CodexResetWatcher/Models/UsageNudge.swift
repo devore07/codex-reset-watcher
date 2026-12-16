@@ -38,8 +38,17 @@ struct UsageNudge: Sendable {
         resetCount: Int?,
         resetUrgencies: [ResetExpiryUrgency] = [],
         globallyBlocked: Bool = false,
+        isOld: Bool = false,
         now: Date = Date()
     ) -> UsageNudge {
+        if isOld || windows.contains(where: { $0.window.hasExpired(at: now) }) {
+            return UsageNudge(
+                tier: .unavailable,
+                title: "Awaiting usage",
+                message: "Refresh Codex usage before deciding whether to use a reset credit.",
+                detail: isOld ? "Last reading is old" : "Reset time has passed"
+            )
+        }
         if globallyBlocked || windows.contains(where: \.limitReached) {
             let blockedWindow = windows.first(where: \.limitReached)
             if let resetCount, resetCount > 0 {
@@ -105,7 +114,8 @@ struct UsageNudge: Sendable {
             return UsageNudge(
                 tier: .unavailable,
                 title: "Reset credits unavailable",
-                message: "Usage limits loaded, but Codex did not return the reset credit count. Check Codex before deciding whether to use one.",
+                message:
+                    "Usage limits loaded, but the current reset credit count is unconfirmed. Check Codex before deciding whether to use one.",
                 detail: "\(weeklyRemaining)% weekly left"
             )
         }

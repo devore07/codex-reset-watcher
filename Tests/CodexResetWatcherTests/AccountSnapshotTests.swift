@@ -359,7 +359,8 @@ final class AccountSnapshotStoreTests: XCTestCase {
         XCTAssertEqual(missing.resetRows().map(\.ordinal), [1, 2, 3, 4, 5, 6])
         XCTAssertEqual(missing.resetRows(limit: 4).map { $0.credit?.id }, ["credit-0", "credit-1", nil, nil])
         XCTAssertEqual(Set(missing.resetRows().map(\.id)).count, 6)
-        XCTAssertEqual(detail(credits: 3, state: .known(1)).resetRows().count, 3)
+        XCTAssertEqual(detail(credits: 3, state: .known(1)).resetRows(), [ResetRow(ordinal: 1, credit: nil)])
+        XCTAssertTrue(detail(credits: 2, state: .known(0)).resetRows().isEmpty)
         XCTAssertEqual(detail(credits: 1, state: .unavailable).resetRows().count, 1)
         XCTAssertTrue(detail(credits: 0, state: .known(0)).resetRows().isEmpty)
         XCTAssertTrue(detail(credits: 0, state: .loading).resetRows().isEmpty)
@@ -906,7 +907,7 @@ private struct StoreHarness: @unchecked Sendable {
                 {
                   "id": "credit-full-sensitive",
                   "status": "available",
-                  "expires_at": "2027-01-17T19:38:00Z",
+                  "expires_at": "\(Date().addingTimeInterval(7 * 86_400).ISO8601Format())",
                   "title": "One free rate limit reset"
                 }
               ]
@@ -926,14 +927,12 @@ private struct StoreHarness: @unchecked Sendable {
                 "primary_window": {
                   "used_percent": 20,
                   "limit_window_seconds": 18000,
-                  "reset_after_seconds": 3600,
-                  "reset_at": 1800003600
+                  "reset_after_seconds": 3600
                 },
                 "secondary_window": {
                   "used_percent": 40,
                   "limit_window_seconds": 604800,
-                  "reset_after_seconds": 259200,
-                  "reset_at": 1800259200
+                  "reset_after_seconds": 259200
                 }
               }
             }

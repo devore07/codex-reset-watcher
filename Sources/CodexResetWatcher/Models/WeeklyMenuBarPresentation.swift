@@ -6,16 +6,19 @@ struct WeeklyMenuBarPresentation {
     let title: String
     let help: String
 
-    static func codex(windows: [UsageLimitDisplay], capturedAt: Date?, hasError: Bool, now: Date) -> Self {
+    static func codex(
+        windows: [UsageLimitDisplay], capturedAt: Date?, hasError: Bool, now: Date, isBlocked: Bool = false
+    ) -> Self {
+        let old = UsageFreshness.isOld(capturedAt: capturedAt, hasError: hasError, now: now)
+        let block = isBlocked ? (old ? "Codex was blocked at the last check. " : "Codex is blocked. ") : ""
         guard let weekly = windows.first(where: { $0.kind == .weekly }),
             let remaining = weekly.remainingPercent
         else {
-            return Self(title: "--% | week", help: "Codex weekly usage is unavailable.")
+            return Self(title: "--% | week", help: block + "Codex weekly usage is unavailable.")
         }
         if weekly.window.hasExpired(at: now) {
-            return Self(title: "--% | updating", help: "Codex weekly reset time has passed. Awaiting updated usage.")
+            return Self(title: "--% | updating", help: block + "Codex weekly reset time has passed. Awaiting updated usage.")
         }
-        let old = UsageFreshness.isOld(capturedAt: capturedAt, hasError: hasError, now: now)
         let reset =
             weekly.window.resetDate
             ?? weekly.window.resetAfterSeconds.map { now.addingTimeInterval(TimeInterval($0)) }
@@ -23,7 +26,7 @@ struct WeeklyMenuBarPresentation {
         let timing = reset.map { "Resets \(DateFormatting.weekdayCompact($0))." } ?? "Reset time unavailable."
         return Self(
             title: "\(remaining)%\(old ? "*" : "") | \(cue)",
-            help: "Codex weekly: \(remaining)% remaining. \(timing) \(DateFormatting.usageUpdated(capturedAt, old: old))"
+            help: block + "Codex weekly: \(remaining)% remaining. \(timing) \(DateFormatting.usageUpdated(capturedAt, old: old))"
                 + (old ? " * Last reported; this reading is old or the latest check failed." : ""))
     }
 

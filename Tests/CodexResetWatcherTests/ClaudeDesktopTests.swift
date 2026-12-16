@@ -65,7 +65,7 @@ final class ClaudeDesktopTests: XCTestCase {
         XCTAssertEqual(expired.fableWeekly[0].model, .fiveOne)
     }
 
-    private func database(session: String = "synthetic-session", extra: String = "") throws -> ClaudeDesktopCredentials {
+    func database(session: String = "synthetic-session", extra: String = "") throws -> ClaudeDesktopCredentials {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("desktop tests \(UUID())")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
@@ -123,12 +123,17 @@ final class ClaudeDesktopTests: XCTestCase {
             XCTAssertEqual(SecKeychainGetUserInteractionAllowed(&allowed), errSecSuccess)
             return allowed.boolValue
         }
-        let inside = try ClaudeDesktopCredentials.withoutKeychainPrompts { interactionAllowed() }
-        XCTAssertFalse(inside)
-        XCTAssertTrue(interactionAllowed())
+        let previous = interactionAllowed()
+        try ClaudeDesktopCredentials.withoutKeychainPrompts {
+            XCTAssertFalse(interactionAllowed())
+            XCTAssertThrowsError(
+                try ClaudeDesktopCredentials.withoutKeychainPrompts { throw ClaudeDesktopError.keychainAccess })
+            XCTAssertFalse(interactionAllowed(), "The caller still has prompts disabled")
+        }
+        XCTAssertEqual(interactionAllowed(), previous)
         XCTAssertThrowsError(
             try ClaudeDesktopCredentials.withoutKeychainPrompts { throw ClaudeDesktopError.keychainAccess })
-        XCTAssertTrue(interactionAllowed())
+        XCTAssertEqual(interactionAllowed(), previous)
     }
 
     func testEncryptedCookieChecksHostAndVersion() throws {
@@ -209,10 +214,24 @@ final class ClaudeDesktopTests: XCTestCase {
     }
 
     @MainActor
+    func testDesktopMenuAndReportAgeAtTheEndOfThePollGracePeriod() throws {
+        let received = Date(timeIntervalSince1970: 1_800_000_000)
+        let report = try ClaudeDesktopClient.decode(Data(#"{"seven_day":{"utilization":88}}"#.utf8), now: received)
+        for age in [299.0, 300, 330, 359, 360] {
+            let now = received.addingTimeInterval(age)
+            XCTAssertEqual(report.isOld(at: now), age >= 360)
+            let title = WeeklyMenuBarPresentation.claude(report: report, hasError: false, now: now).title
+            XCTAssertEqual(title.contains("*"), age >= 360)
+        }
+    }
+
+    @MainActor
     func testResetCheckIsReadOnlyThrottledAndCannotHideUsage() async throws {
         let credentials = try database()
         let manager = ClaudeConnectionManager(directory: credentials.database.deletingLastPathComponent().appendingPathComponent("watcher"))
-        let store = ClaudeUsageStore(manager: manager)
+        let start = Date()
+        var clock = start
+        let store = ClaudeUsageStore(manager: manager, desktopNow: { clock })
         let body = body
         let resetsURL = ClaudeDesktopClient.resetsEndpoint(organization: UUID(uuidString: organization)!)
         XCTAssertEqual(
@@ -238,6 +257,7 @@ final class ClaudeDesktopTests: XCTestCase {
         XCTAssertEqual(store.availableLimitResets?.count, 1, "Expired resets are not shown")
         XCTAssertEqual(store.limitResetCards.map(\.title), ["Weekly"])
         XCTAssertEqual(store.limitResetCountLabel, "1 available")
+        XCTAssertEqual(store.limitResetCheckedLabel, "Resets checked \(DateFormatting.timeOnly(start))")
         XCTAssertEqual(store.nudge?.tier, .unavailable, "The fixture's weekly reset time has passed")
         await store.refreshDesktop(force: true)
         let count = await counter.value
@@ -245,6 +265,13 @@ final class ClaudeDesktopTests: XCTestCase {
         XCTAssertEqual(store.availableLimitResets?.count, 1)
         store.disconnect()
         XCTAssertNil(store.availableLimitResets)
+        XCTAssertNil(store.limitResetCheckedLabel)
+        store.desktopClient = ClaudeDesktopClient(credentials: credentials, perform: { await respond($0, 500) })
+        await store.connectDesktop()
+        XCTAssertEqual(store.limitResetCheckedLabel, "Reset check failed")
+        XCTAssertNil(store.availableLimitResets)
+        XCTAssertNotNil(store.report)
+        store.disconnect()
         store.desktopClient = ClaudeDesktopClient(credentials: credentials, perform: { await respond($0, 429) })
         await store.connectDesktop()
         XCTAssertNotNil(store.report)
@@ -252,6 +279,29 @@ final class ClaudeDesktopTests: XCTestCase {
         XCTAssertNil(store.availableLimitResets)
         XCTAssertEqual(store.limitResetCountLabel, "Count unavailable")
         XCTAssertTrue(store.limitResetCards.isEmpty)
+        XCTAssertEqual(store.limitResetCheckedLabel, "Checks paused until \(DateFormatting.timeOnly(start.addingTimeInterval(900)))")
+
+        clock = start.addingTimeInterval(899)
+        store.desktopClient.perform = { _ in
+            XCTFail("The reset endpoint's rate limit applies to every Claude check, including manual refresh")
+            throw ClaudeDesktopError.rateLimited
+        }
+        await store.refreshDesktop(force: true)
+        let resumed = ResetRequestCounter()
+        store.desktopClient.perform = { request in
+            await resumed.increment()
+            return await respond(request, 200)
+        }
+        clock = start.addingTimeInterval(900)
+        await store.refreshDesktop()
+        let requests = await resumed.value
+        XCTAssertEqual(requests, 1, "Only the primary usage check should resume after 15 minutes")
+        XCTAssertEqual(store.limitResetCheckedLabel, "Reset check failed")
+        XCTAssertNil(store.availableLimitResets)
+        clock = start.addingTimeInterval(1800)
+        await store.refreshDesktop()
+        XCTAssertEqual(store.limitResetCheckedLabel, "Resets checked \(DateFormatting.timeOnly(clock))")
+        XCTAssertEqual(store.availableLimitResets?.count, 1)
     }
 
     @MainActor
@@ -321,15 +371,7 @@ final class ClaudeDesktopTests: XCTestCase {
                 heights[name] = size.height
                 XCTAssertEqual(size.width, width, accuracy: 1, name)
                 XCTAssertLessThanOrEqual(size.height, bound, name)
-                if let output = ProcessInfo.processInfo.environment["CODEX_UI_TEST_OUTPUT"] {
-                    let renderer = ImageRenderer(content: menu.background(Color.white))
-                    renderer.scale = 1.5
-                    if let tiff = renderer.nsImage?.tiffRepresentation,
-                        let data = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
-                    {
-                        try data.write(to: URL(fileURLWithPath: output).appendingPathComponent("reset-cards-\(name).png"))
-                    }
-                }
+                try saveMenuImage(menu, name: "reset-cards-\(name)")
             }
         }
         // The fixture has fewer Codex limits, so hiding Claude must shrink Compact.
@@ -434,6 +476,7 @@ final class ClaudeDesktopTests: XCTestCase {
         await store.connectDesktop()
         store.desktopClient.perform = { _ in throw ClaudeDesktopError.rateLimited }
         await store.refreshDesktop(force: true)
+        XCTAssertTrue(store.errorMessage?.contains("Try again after") == true)
         store.desktopClient.perform = { _ in
             XCTFail("Backoff must apply to manual refresh")
             throw ClaudeDesktopError.rateLimited

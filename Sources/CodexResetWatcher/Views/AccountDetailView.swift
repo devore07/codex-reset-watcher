@@ -45,26 +45,34 @@ struct AccountDetailView: View {
                     Label("Codex", systemImage: "terminal")
                         .font(CodexStyle.Typography.sectionTitle)
                     Spacer()
-                    Text(detail.statusTitle)
-                        .font(CodexStyle.Typography.caption)
-                        .foregroundStyle(CodexPalette.secondaryText)
+                    if detail.isBlocked {
+                        CodexStatusBadge(text: usageOld ? "Previously blocked" : "Blocked", tone: .danger, filled: true)
+                    }
                 }
-                Text("Usage and reset credits")
-                    .font(CodexStyle.Typography.caption)
-                    .foregroundStyle(CodexPalette.secondaryText)
             }
-            ForEach(detail.errorMessages, id: \.self) { message in
-                errorBanner(message)
-            }
-            if detail.usageWindows.isEmpty, detail.credits.isEmpty, detail.liveState == .loading {
-                loadingState
-                    .padding(CodexStyle.Spacing.panel)
+            if detail.liveState == .signedOut {
+                VStack(alignment: .leading, spacing: CodexStyle.Spacing.stack) {
+                    Text(detail.errorMessages.first ?? "Open Codex Desktop and sign in first.")
+                    Button("Refresh after signing in", action: onRefresh)
+                        .disabled(detail.isRefreshing)
+                }
+                .font(CodexStyle.Typography.body)
+                .padding(CodexStyle.Spacing.panel)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .codexPanel(shadow: false)
+            } else if detail.liveState == .loading {
+                loadingState.padding(CodexStyle.Spacing.panel)
             } else {
+                ForEach(detail.errorMessages, id: \.self) { message in
+                    errorBanner(message)
+                }
                 if !detail.usageWindows.isEmpty {
                     usageSection
                 }
                 resetSection
-                NudgeCardView(nudge: detail.nudge)
+                if detail.nudge.tier != .noResets || detail.usageWindows.contains(where: { $0.kind == .fiveHour }) {
+                    NudgeCardView(nudge: detail.nudge)
+                }
             }
         }
     }
@@ -74,65 +82,30 @@ struct AccountDetailView: View {
             CodexArtworkThumbnail()
                 .frame(width: CodexStyle.Size.compactArtworkWidth, height: CodexStyle.Size.compactArtworkHeight)
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 7) {
-                    Label(detail.planLabel, systemImage: "terminal.fill")
-                        .font(CodexStyle.Typography.eyebrow)
-                        .textCase(.uppercase)
-                        .foregroundStyle(CodexPalette.mutedText)
-                        .labelStyle(.titleAndIcon)
-
-                    Text("Codex Reset Watcher")
-                        .font(CodexStyle.Typography.appTitle)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-                }
-
-                Text("\(detail.statusDetail) · \(detail.isActive ? "Active" : "Account"): \(detail.accountLabel)")
-                    .font(CodexStyle.Typography.caption)
-                    .foregroundStyle(CodexPalette.secondaryText)
+            VStack(alignment: .leading, spacing: CodexStyle.Spacing.tight) {
+                Text(detail.liveState == .signedOut ? "Codex signed out" : detail.accountLabel)
+                    .font(CodexStyle.Typography.sectionTitle)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                if detail.liveState != .signedOut {
+                    Text(detail.liveState == .live ? detail.planLabel : "\(detail.planLabel) · \(detail.statusDetail)")
+                        .font(CodexStyle.Typography.caption)
+                        .foregroundStyle(CodexPalette.secondaryText)
+                        .lineLimit(1)
+                }
             }
-            .layoutPriority(1)
-
             Spacer()
 
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(resetCountValue)
-                    .font(CodexStyle.Typography.largeMetric)
+            if let count = detail.resetCountState.count {
+                let noun = count == 1 ? "reset" : "resets"
+                Text("\(count) Codex \(noun) \(detail.isCached ? "last seen" : "available")")
+                    .font(CodexStyle.Typography.cardTitle)
                     .monospacedDigit()
-                Text(resetCountLabel)
-                    .font(CodexStyle.Typography.caption)
-                    .foregroundStyle(CodexPalette.secondaryText)
+                    .fixedSize()
             }
-            .padding(.horizontal, 4)
         }
         .padding(CodexStyle.Spacing.densePanel)
-        .codexPanel(background: CodexPalette.cardBackground, border: CodexPalette.softBorder)
-    }
-
-    private var resetCountLabel: String {
-        switch detail.resetCountState {
-        case .loading:
-            return "checking reset credits"
-        case .unavailable:
-            return "reset count unavailable"
-        case .known(let count):
-            let noun = count == 1 ? "reset credit" : "reset credits"
-            return detail.isCached ? "\(noun) last seen" : "Codex \(noun) available"
-        }
-    }
-
-    private var resetCountValue: String {
-        switch detail.resetCountState {
-        case .loading:
-            return "..."
-        case .unavailable:
-            return "-"
-        case .known(let count):
-            return "\(count)"
-        }
+        .codexPanel(shadow: false)
     }
 
     private var snapshotBanner: some View {
@@ -165,19 +138,32 @@ struct AccountDetailView: View {
         )
     }
 
+    private var usageOld: Bool { detail.isUsageOld(at: claudeStore.now) }
+
     private var usageSection: some View {
         VStack(alignment: .leading, spacing: CodexStyle.Spacing.desktopStack) {
-            CodexSectionHeader(title: "Current limits", detail: detail.isCached ? "Last saved values" : "Live from Codex")
-
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 245), spacing: CodexStyle.Spacing.desktopStack)],
-                spacing: CodexStyle.Spacing.desktopStack
-            ) {
-                ForEach(detail.usageWindows) { window in
-                    UsageLimitCardView(window: window, isCached: detail.isCached)
-                }
+            CodexSectionHeader(
+                title: detail.isCached ? "Saved limits" : "Current limits",
+                detail: detail.isCached ? "Last saved values" : DateFormatting.usageUpdated(detail.usageCapturedAt, old: usageOld))
+            ForEach(detail.usageWindows) { window in
+                let expired = window.window.hasExpired(at: claudeStore.now)
+                let remaining = expired ? nil : window.remainingPercent
+                let muted = expired || usageOld || detail.isCached
+                DashboardUsageRow(
+                    title: window.title, remaining: remaining, reset: window.window.resetDate,
+                    seconds: window.window.resetAfterSeconds, now: claudeStore.now,
+                    status: usageStatus(window, expired: expired),
+                    tone: muted ? .muted : (detail.isBlocked ? .danger : .usage(remainingPercent: remaining)))
             }
         }
+    }
+
+    private func usageStatus(_ window: UsageLimitDisplay, expired: Bool) -> String? {
+        if expired { return detail.isCached ? "Saved reset has passed" : "Awaiting updated usage" }
+        if usageOld { return "Last known usage" }
+        if window.limitReached { return detail.isCached ? "Limit reached when saved" : "Limit reached" }
+        if window.remainingPercent == nil { return "Usage unavailable" }
+        return nil
     }
 
     private var resetSection: some View {
@@ -248,7 +234,7 @@ struct AccountDetailView: View {
                         Button {
                             onForget(snapshotID)
                         } label: {
-                            Label(detail.isStale ? "Forget stale snapshot" : "Forget this snapshot", systemImage: "trash")
+                            Label(detail.isStale ? "Forget stale" : "Forget this snapshot", systemImage: "trash")
                         }
                     }
 
@@ -303,7 +289,7 @@ struct AccountDetailView: View {
 
     private var emptyState: some View {
         VStack(spacing: 10) {
-            Image(systemName: "checkmark.seal")
+            Image(systemName: detail.resetCountState.isKnown ? "checkmark.seal" : "calendar.badge.questionmark")
                 .font(.system(size: 30))
                 .foregroundStyle(CodexPalette.secondaryText)
                 .accessibilityHidden(true)
@@ -328,9 +314,6 @@ struct AccountDetailView: View {
         if detail.resetCountState == .unavailable {
             return "Reset-credit details are unavailable."
         }
-        if !detail.errorMessages.isEmpty {
-            return "Reset-credit dates are unavailable."
-        }
         return "No reset credits available."
     }
 
@@ -338,13 +321,10 @@ struct AccountDetailView: View {
         if detail.isCached {
             return "This snapshot did not include expiry dates for its reset credits."
         }
-        if detail.liveState == .signedOut {
-            return "Sign in to Codex, then refresh."
+        if !detail.resetCountState.isKnown {
+            return "Refresh to check for reset credits."
         }
-        if !detail.errorMessages.isEmpty {
-            return "Codex did not return reset-credit details. Try Refresh."
-        }
-        return "Codex reports no available reset credits."
+        return "New credits will appear here when Codex reports them."
     }
 
     private func errorBanner(_ message: String) -> some View {
@@ -364,108 +344,6 @@ struct AccountDetailView: View {
             border: CodexTone.warning.border,
             shadow: false
         )
-    }
-
-}
-
-private struct UsageLimitCardView: View {
-    let window: UsageLimitDisplay
-    let isCached: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                HStack(spacing: 9) {
-                    CodexIconBadge(systemName: iconName, tone: tone, size: CodexStyle.Size.smallIconBadge)
-                    Text(window.title)
-                        .font(CodexStyle.Typography.cardTitle)
-                }
-                Spacer()
-                if window.limitReached {
-                    CodexStatusBadge(text: "Limit reached", tone: .danger, filled: true)
-                }
-                Text(percentText(window.remainingPercent))
-                    .font(CodexStyle.Typography.cardMetric)
-                    .monospacedDigit()
-            }
-
-            LimitMeterView(label: "\(window.title) remaining", remainingPercent: window.remainingPercent, tone: tone)
-
-            Grid(alignment: .leading, horizontalSpacing: 11, verticalSpacing: 1) {
-                GridRow {
-                    Text(isCached ? "Last seen used" : "Used")
-                        .foregroundStyle(CodexPalette.secondaryText)
-                    Text(percentText(window.usedPercent))
-                        .monospacedDigit()
-                }
-                GridRow {
-                    Text(resetDurationLabel)
-                        .foregroundStyle(CodexPalette.secondaryText)
-                    Text(resetDurationValue)
-                }
-                GridRow {
-                    Text(isCached ? "Cached reset at" : "Resets at")
-                        .foregroundStyle(CodexPalette.secondaryText)
-                    Text(resetDateValue)
-                }
-            }
-            .font(CodexStyle.Typography.caption)
-        }
-        .padding(CodexStyle.Spacing.densePanel)
-        .codexPanel(background: CodexPalette.elevatedBackground, border: CodexPalette.softBorder, shadow: false)
-    }
-
-    private var iconName: String {
-        switch window.kind {
-        case .fiveHour:
-            return "clock"
-        case .weekly:
-            return "calendar"
-        case .generic:
-            return "gauge"
-        }
-    }
-
-    private var tone: CodexTone {
-        if window.limitReached {
-            return .danger
-        }
-        return CodexTone.usage(remainingPercent: window.remainingPercent)
-    }
-
-    private var resetDurationLabel: String {
-        guard window.window.resetAfterSeconds != nil else {
-            return isCached ? "Cached reset" : "Resets"
-        }
-        if isCached {
-            return resetDurationValue == "passed" ? "Cached reset" : "Cached reset in"
-        }
-        return resetDurationValue == "now" ? "Resets" : "Resets in"
-    }
-
-    private var resetDurationValue: String {
-        guard window.window.resetAfterSeconds != nil else {
-            return "Unavailable"
-        }
-        let duration = DateFormatting.duration(seconds: window.window.resetAfterSeconds)
-        if isCached, duration == "now" {
-            return "passed"
-        }
-        return duration
-    }
-
-    private var resetDateValue: String {
-        guard window.window.resetDate != nil else {
-            return "Unavailable"
-        }
-        return DateFormatting.weekdayCompact(window.window.resetDate)
-    }
-
-    private func percentText(_ value: Int?) -> String {
-        guard let value else {
-            return "-"
-        }
-        return "\(value)%"
     }
 }
 

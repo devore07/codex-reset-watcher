@@ -12,7 +12,7 @@ final class ResetCreditsStore: ObservableObject {
     }
 
     @Published private(set) var credits: [ResetCredit] = []
-    @Published private(set) var resetCountState: ResetCountState = .loading
+    @Published private var reportedResetCount: ResetCountState = .loading
     @Published private(set) var liveState: LiveAccountState = .loading
     @Published private(set) var usage: CodexUsageResponse?
     @Published private(set) var usageCapturedAt: Date?
@@ -27,20 +27,38 @@ final class ResetCreditsStore: ObservableObject {
 
     private let client: CodexAPIClient
     private let snapshotPersistence: AccountSnapshotPersistence
+    private let now: () -> Date
+    private var retryUntil: [URL: Date] = [:]
     private var refreshTask: Task<Void, Never>?
     private var activeAuthToken: String?
 
     init(
         client: CodexAPIClient = CodexAPIClient(),
-        snapshotPersistence: AccountSnapshotPersistence = AccountSnapshotPersistence()
+        snapshotPersistence: AccountSnapshotPersistence = AccountSnapshotPersistence(),
+        now: @escaping () -> Date = Date.init
     ) {
         self.client = client
         self.snapshotPersistence = snapshotPersistence
+        self.now = now
         snapshots = snapshotPersistence.load()
     }
 
     var availableCredits: [ResetCredit] {
-        credits.filter(\.isAvailable)
+        let date = now()
+        return credits.filter { $0.isAvailable && !isExpired($0, at: date) }
+    }
+
+    private func isExpired(_ credit: ResetCredit, at date: Date) -> Bool {
+        DateFormatting.parse(credit.expiresAt).map { $0 <= date } ?? false
+    }
+
+    var resetCountState: ResetCountState {
+        // A passed expiry invalidates the live count until Codex confirms a new one.
+        let date = now()
+        if credits.contains(where: { $0.isAvailable && isExpired($0, at: date) }) {
+            return .unavailable
+        }
+        return reportedResetCount
     }
 
     var availableCount: Int {
@@ -53,10 +71,19 @@ final class ResetCreditsStore: ObservableObject {
         }
     }
 
-    var availableCreditDisplays: [ResetCreditDisplay] {
-        availableCredits.enumerated().map { index, credit in
+    // Keep elapsed dates visible as expired, separate from actionable credits and alerts.
+    private func creditDisplays(for sortedCredits: [ResetCredit]) -> [ResetCreditDisplay] {
+        sortedCredits.prefix(ResetCreditsResponse.maximumDisplayCount).enumerated().map { index, credit in
             credit.displayModel(fallbackID: "active-available-reset-\(index)")
         }
+    }
+
+    private var reportedCreditDisplays: [ResetCreditDisplay] {
+        creditDisplays(for: credits.filter(\.isAvailable))
+    }
+
+    var availableCreditDisplays: [ResetCreditDisplay] {
+        creditDisplays(for: availableCredits)
     }
 
     var cachedSnapshots: [CodexAccountSnapshot] {
@@ -70,20 +97,22 @@ final class ResetCreditsStore: ObservableObject {
     }
 
     var menuBarTitle: String {
-        menuBarPresentation(at: Date()).title
+        menuBarPresentation(at: now()).title
     }
 
     func menuBarPresentation(at now: Date) -> WeeklyMenuBarPresentation {
         .codex(
             windows: displays(for: usage, capturedAt: usageCapturedAt, now: now),
-            capturedAt: usageCapturedAt, hasError: usageErrorMessage != nil, now: now)
+            capturedAt: usageCapturedAt, hasError: usageErrorMessage != nil, now: now, isBlocked: isBlocked)
     }
+
+    var isBlocked: Bool { usage?.rateLimit?.isBlocked == true }
 
     var statusSymbolName: String {
         if !errorMessages.isEmpty, usage == nil, credits.isEmpty {
             return "exclamationmark.triangle"
         }
-        if usage?.rateLimit?.limitReached == true || usage?.rateLimit?.allowed == false {
+        if isBlocked {
             return "exclamationmark.octagon"
         }
 
@@ -91,7 +120,7 @@ final class ResetCreditsStore: ObservableObject {
     }
 
     var usageWindows: [UsageLimitDisplay] {
-        displays(for: usage, capturedAt: usageCapturedAt)
+        displays(for: usage, capturedAt: usageCapturedAt, now: now())
     }
 
     var nudge: UsageNudge {
@@ -128,11 +157,14 @@ final class ResetCreditsStore: ObservableObject {
             break
         }
 
+        let date = now()
         return UsageNudge.make(
             windows: usageWindows,
             resetCount: resetCountState.count,
-            resetUrgencies: resetUrgencies(for: availableCreditDisplays),
-            globallyBlocked: usage?.rateLimit?.limitReached == true || usage?.rateLimit?.allowed == false
+            resetUrgencies: resetUrgencies(for: availableCreditDisplays, now: date),
+            globallyBlocked: isBlocked,
+            isOld: UsageFreshness.isOld(capturedAt: usageCapturedAt, hasError: usageErrorMessage != nil, now: date),
+            now: date
         )
     }
 
@@ -303,11 +335,20 @@ final class ResetCreditsStore: ObservableObject {
 
         prepareForActiveContext(context)
 
-        async let creditsTask = fetchResetCreditsResult(context: context)
-        async let usageTask = fetchUsageResult(context: context)
+        let date = now()
+        if [client.resetCreditsEndpoint, client.usageEndpoint].allSatisfy({ (retryUntil[$0] ?? .distantPast) > date }) {
+            return
+        }
+
+        async let creditsTask = fetchResult(from: client.resetCreditsEndpoint) { [client] in
+            try await client.fetchResetCredits(context: context)
+        }
+        async let usageTask = fetchResult(from: client.usageEndpoint) { [client] in
+            try await client.fetchUsage(context: context)
+        }
         let creditsResult = await creditsTask
         let usageResult = await usageTask
-        let refreshedAt = Date()
+        let refreshedAt = now()
 
         if case let .changed(latestContext) = activeAccountChange(from: context) {
             if let latestContext {
@@ -326,10 +367,9 @@ final class ResetCreditsStore: ObservableObject {
                 )
                 liveState = .signedOut
             }
-            resetCountState = .unavailable
+            reportedResetCount = .unavailable
             usageErrorMessage = "Codex account changed during refresh. Refresh again to load the active account cleanly."
             creditsErrorMessage = nil
-            lastChecked = refreshedAt
             return
         }
 
@@ -342,10 +382,11 @@ final class ResetCreditsStore: ObservableObject {
     }
 
     private func applyMissingAuth(_ error: Error) {
+        retryUntil.removeAll()
         usage = nil
         usageCapturedAt = nil
         credits = []
-        resetCountState = .unavailable
+        reportedResetCount = .unavailable
         liveState = .signedOut
         activeSnapshotID = nil
         activeAuthToken = nil
@@ -385,10 +426,12 @@ final class ResetCreditsStore: ObservableObject {
     }
 
     private func clearActiveLiveData(context: CodexAuthContext, snapshotID: AccountSnapshotID?) {
+        retryUntil.removeAll()
+        lastChecked = nil
         usage = nil
         usageCapturedAt = nil
         credits = []
-        resetCountState = .loading
+        reportedResetCount = .loading
         liveState = .loading
         activeSnapshotID = snapshotID
         accountIdentity = context.identity
@@ -409,21 +452,24 @@ final class ResetCreditsStore: ObservableObject {
         switch creditsResult {
         case let .success(response):
             credits = response.credits.sorted(by: sortByExpiry)
-            resetCountState = .known(response.availableCount)
-            creditsErrorMessage = nil
+            reportedResetCount = .known(response.availableCount)
+            creditsErrorMessage =
+                response.hasConflictingDetails
+                ? "Codex returned conflicting reset dates. Showing only the reported count." : nil
         case let .failure(error):
             credits = []
             if let fallbackCount = normalizedResetCreditCount(
                 usageResponse?.rateLimitResetCredits?.availableCount
             ) {
-                resetCountState = .known(fallbackCount)
+                reportedResetCount = .known(fallbackCount)
             } else {
-                resetCountState = .unavailable
+                reportedResetCount = .unavailable
             }
             creditsErrorMessage = refreshErrorMessage(
                 area: "reset credits",
                 error: error,
-                hasPriorData: false
+                hasPriorData: false,
+                retryAfter: retryUntil[client.resetCreditsEndpoint]
             )
         }
 
@@ -432,17 +478,13 @@ final class ResetCreditsStore: ObservableObject {
             usage = response
             usageCapturedAt = refreshedAt
             accountIdentity = identity(from: response, context: context)
-            if creditsErrorMessage != nil,
-               credits.isEmpty,
-               let fallbackCount = normalizedResetCreditCount(usage?.rateLimitResetCredits?.availableCount) {
-                resetCountState = .known(fallbackCount)
-            }
             usageErrorMessage = nil
         case let .failure(error):
             usageErrorMessage = refreshErrorMessage(
                 area: "usage meters",
                 error: error,
-                hasPriorData: usage != nil
+                hasPriorData: usage != nil,
+                retryAfter: retryUntil[client.usageEndpoint]
             )
             if usage == nil {
                 accountIdentity = context.identity
@@ -451,14 +493,16 @@ final class ResetCreditsStore: ObservableObject {
 
         switch (creditsResult, usageResult) {
         case (.success(_), .success(_)):
-            liveState = .live
+            liveState = creditsErrorMessage == nil ? .live : .partial
         case (.success(_), .failure(_)), (.failure(_), .success(_)):
             liveState = .partial
         case (.failure(_), .failure(_)):
             liveState = .failed
         }
 
-        lastChecked = refreshedAt
+        if liveState != .failed {
+            lastChecked = refreshedAt
+        }
         persistSnapshotIfPossible(
             id: snapshotID,
             context: context,
@@ -492,6 +536,8 @@ final class ResetCreditsStore: ObservableObject {
         if case let .failure(error) = creditsResult {
             errorCodes.append(.resetCreditsFailed)
             errorCodes.append(snapshotErrorCode(for: error))
+        } else if creditsResponse?.hasConflictingDetails == true {
+            errorCodes.append(.resetCreditsFailed)
         }
         if case let .failure(error) = usageResult {
             errorCodes.append(.usageFailed)
@@ -533,12 +579,7 @@ final class ResetCreditsStore: ObservableObject {
         let usageCapturedAt = usageResponse == nil
             ? existing?.usageCapturedAt ?? existing?.lastChecked ?? refreshedAt
             : refreshedAt
-        let resetExpiries = creditsResponse.map { response in
-            response.credits
-                .filter(\.isAvailable)
-                .compactMap { DateFormatting.parse($0.expiresAt) }
-                .sorted()
-        } ?? []
+        let resetExpiries = reportedCreditDisplays.compactMap(\.expiresAt)
         let fallbackResetCount = normalizedResetCreditCount(
             usageResponse?.rateLimitResetCredits?.availableCount
         )
@@ -626,7 +667,7 @@ final class ResetCreditsStore: ObservableObject {
             resetCountState: resetCountState,
             liveState: liveState,
             staleSnapshotCount: staleCachedSnapshotCount,
-            credits: availableCreditDisplays,
+            credits: reportedCreditDisplays,
             usageWindows: usageWindows,
             nudge: nudge,
             errorMessages: errorMessages,
@@ -638,7 +679,8 @@ final class ResetCreditsStore: ObservableObject {
             canForget: false,
             refreshActionTitle: "Refresh",
             usageCapturedAt: usageCapturedAt,
-            usageHasError: usageErrorMessage != nil
+            usageHasError: usageErrorMessage != nil,
+            isBlocked: isBlocked
         )
     }
 
@@ -695,7 +737,7 @@ final class ResetCreditsStore: ObservableObject {
 
         var windows: [UsageLimitDisplay] = []
         var seenKinds: Set<UsageLimitDisplay.Kind> = []
-        let blocked = rateLimit.limitReached == true || rateLimit.allowed == false
+        let blocked = rateLimit.isBlocked
         if let primary = rateLimit.primaryWindow {
             appendDisplay(
                 for: primary,
@@ -764,10 +806,11 @@ final class ResetCreditsStore: ObservableObject {
         )
     }
 
-    private func resetUrgencies(for credits: [ResetCreditDisplay]) -> [ResetExpiryUrgency] {
+    private func resetUrgencies(for credits: [ResetCreditDisplay], now: Date) -> [ResetExpiryUrgency] {
         credits.map { credit in
             ResetExpiryUrgency.make(
                 expiresAt: credit.expiresAt,
+                now: now,
                 isAvailable: credit.isAvailable
             )
         }
@@ -789,23 +832,28 @@ final class ResetCreditsStore: ObservableObject {
         }
     }
 
-    private func fetchResetCreditsResult(context: CodexAuthContext) async -> Result<ResetCreditsResponse, Error> {
+    private func fetchResult<Value: Sendable>(
+        from endpoint: URL, fetch: @Sendable () async throws -> Value
+    ) async -> Result<Value, Error> {
+        if let deadline = retryUntil[endpoint], deadline > now() {
+            return .failure(CodexAPIError.rateLimited(nil))
+        }
+        retryUntil[endpoint] = nil
         do {
-            return .success(try await client.fetchResetCredits(context: context))
+            return .success(try await fetch())
         } catch {
+            if case CodexAPIError.rateLimited(let header) = error {
+                retryUntil[endpoint] = CodexAPIClient.retryDate(after: header, now: now())
+            }
             return .failure(error)
         }
     }
 
-    private func fetchUsageResult(context: CodexAuthContext) async -> Result<CodexUsageResponse, Error> {
-        do {
-            return .success(try await client.fetchUsage(context: context))
-        } catch {
-            return .failure(error)
+    private func refreshErrorMessage(area: String, error: Error, hasPriorData: Bool, retryAfter: Date? = nil) -> String {
+        if let retryAfter, retryAfter > now() {
+            let deadline = retryAfter.formatted(date: .abbreviated, time: .standard)
+            return "Codex rate-limited \(area). Try again after \(deadline)."
         }
-    }
-
-    private func refreshErrorMessage(area: String, error: Error, hasPriorData: Bool) -> String {
         let prefix = hasPriorData ? "Could not refresh \(area); showing the last known numbers." : "Could not load \(area)."
         return "\(prefix) \(liveRefreshErrorDetail(for: error))"
     }

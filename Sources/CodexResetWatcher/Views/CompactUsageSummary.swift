@@ -5,15 +5,20 @@ import SwiftUI
 struct CompactUsageSummary: View {
     let detail: AccountDetailState
     @ObservedObject var claudeStore: ClaudeUsageStore
-    var onShowAllResets: () -> Void = {}
+    let resetLimit: Int
+    let onShowAllResets: () -> Void
+    let onShowClaude: () -> Void
     @AppStorage(MenuBarProvider.key) private var provider = MenuBarProvider.alternate
 
     var body: some View {
         VStack(alignment: .leading, spacing: CodexStyle.Spacing.stack) {
             HStack(alignment: .top, spacing: CodexStyle.Spacing.stack) {
                 if provider.includesCodex {
-                    providerPanel("Codex", image: ProviderMark.codex) {
-                        if detail.usageWindows.isEmpty {
+                    providerPanel(detail.codexMenuTitle(at: claudeStore.now), image: ProviderMark.codex, blocked: detail.isBlocked) {
+                        if detail.liveState == .signedOut {
+                            Text("Sign in to Codex Desktop, then refresh.")
+                                .font(CodexStyle.Typography.caption)
+                        } else if detail.usageWindows.isEmpty {
                             Text(detail.liveState == .loading ? "Checking usage…" : "Usage unavailable")
                                 .font(CodexStyle.Typography.caption)
                                 .foregroundStyle(CodexPalette.secondaryText)
@@ -21,10 +26,12 @@ struct CompactUsageSummary: View {
                         ForEach(detail.usageWindows) { window in
                             codexRow(window)
                         }
-                        Text(DateFormatting.usageUpdated(detail.usageCapturedAt, old: codexOld))
-                            .font(CodexStyle.Typography.caption)
-                            .foregroundStyle(CodexPalette.secondaryText)
-                        if detail.liveState != .live {
+                        if let capturedAt = detail.usageCapturedAt {
+                            Text(DateFormatting.usageUpdated(capturedAt, old: codexOld))
+                                .font(CodexStyle.Typography.caption)
+                                .foregroundStyle(CodexPalette.secondaryText)
+                        }
+                        if detail.liveState == .failed || detail.liveState == .partial {
                             Text(detail.statusDetail)
                                 .font(CodexStyle.Typography.caption)
                                 .foregroundStyle(CodexPalette.secondaryText)
@@ -39,7 +46,10 @@ struct CompactUsageSummary: View {
                                 claudeRow("5-hour limit", window: report.fiveHour)
                             }
                             claudeRow("Weekly limit", window: report.sevenDay)
-                            ForEach(report.fableWeekly) { fable in
+                            if report.fableWeekly.count > 1 {
+                                Button("View all \(report.fableWeekly.count) Fable limits", action: onShowClaude)
+                                    .font(CodexStyle.Typography.caption)
+                            } else if let fable = report.fableWeekly.first {
                                 claudeRow("\(fable.model.rawValue) weekly", window: fable.window)
                             }
                             Text(DateFormatting.usageUpdated(report.receiptDate, old: claudeOld))
@@ -48,6 +58,8 @@ struct CompactUsageSummary: View {
                                 .help(
                                     [claudeStore.receiptLabel, claudeStore.errorMessage, claudeStore.statusTitle].compactMap { $0 }.joined(
                                         separator: "\n"))
+                        } else if !claudeStore.connected {
+                            Button("Connect Claude", action: onShowClaude)
                         } else {
                             Text(claudeStore.statusTitle)
                                 .font(CodexStyle.Typography.caption)
@@ -57,14 +69,14 @@ struct CompactUsageSummary: View {
                 }
             }
             HStack(alignment: .top, spacing: CodexStyle.Spacing.stack) {
-                if provider.includesCodex { resets }
+                if provider.includesCodex, detail.liveState != .signedOut { resets }
                 if provider.includesClaude, claudeStore.showsLimitResets { claudeResets }
             }
         }
     }
 
     private var codexOld: Bool {
-        UsageFreshness.isOld(capturedAt: detail.usageCapturedAt, hasError: detail.usageHasError, now: claudeStore.now)
+        detail.isUsageOld(at: claudeStore.now)
     }
 
     private var claudeOld: Bool {
@@ -75,19 +87,24 @@ struct CompactUsageSummary: View {
     private func codexRow(_ display: UsageLimitDisplay) -> some View {
         let expired = display.window.hasExpired(at: claudeStore.now)
         let remaining = expired ? nil : display.remainingPercent
+        let blocked = display.limitReached && !expired && !codexOld
         return CompactRemainingRow(
             title: display.title, remaining: remaining,
-            status: expired ? "Awaiting updated usage" : (display.limitReached ? "Limit reached" : nil),
+            status: expired ? "Awaiting updated usage" : (blocked ? "Limit reached" : nil),
             resetText: DateFormatting.usageReset(
                 display.window.resetDate, seconds: display.window.resetAfterSeconds, now: claudeStore.now),
-            tone: display.limitReached && !expired ? .danger : (codexOld ? .muted : .usage(remainingPercent: remaining)))
+            tone: expired || codexOld ? .muted : (detail.isBlocked ? .danger : .usage(remainingPercent: remaining)))
     }
 
-    private func providerPanel<Content: View>(_ name: String, image: NSImage, @ViewBuilder content: () -> Content) -> some View {
+    private func providerPanel<Content: View>(_ name: String, image: NSImage, blocked: Bool = false, @ViewBuilder content: () -> Content)
+        -> some View
+    {
         VStack(alignment: .leading, spacing: CodexStyle.Spacing.stack) {
             HStack(spacing: CodexStyle.Spacing.tight) {
                 Image(nsImage: image).renderingMode(.template).accessibilityHidden(true)
-                Text(name).font(CodexStyle.Typography.cardTitle)
+                Text(name)
+                    .font(CodexStyle.Typography.cardTitle)
+                    .foregroundStyle(blocked ? CodexPalette.urgentText : CodexPalette.primaryText)
                 Spacer()
                 Text("Remaining").font(CodexStyle.Typography.eyebrow).foregroundStyle(CodexPalette.secondaryText)
             }
@@ -117,12 +134,13 @@ struct CompactUsageSummary: View {
                 Text(resetCountLabel).font(CodexStyle.Typography.caption)
                     .foregroundStyle(CodexPalette.secondaryText)
             }
-            ForEach(detail.resetRows(limit: ResetRow.menuLimit)) { row in
+            ForEach(detail.resetRows(limit: resetLimit)) { row in
                 expiryRow("Reset \(row.ordinal)", date: row.credit?.expiresAt)
             }
-            if detail.totalResetCount > ResetRow.menuLimit {
+            if detail.totalResetCount > resetLimit {
                 Button("Show all reset expirations", action: onShowAllResets)
                     .font(CodexStyle.Typography.caption)
+                    .accessibilityLabel("Show all Codex reset expirations")
             }
         }
         .padding(CodexStyle.Spacing.compactPanel)
@@ -147,15 +165,16 @@ struct CompactUsageSummary: View {
                 Text(claudeStore.limitResetCountLabel).font(CodexStyle.Typography.caption)
                     .foregroundStyle(CodexPalette.secondaryText)
             }
-            ForEach(cards.prefix(ResetRow.menuLimit)) { card in
+            ForEach(cards.prefix(resetLimit)) { card in
                 expiryRow(card.title ?? "Reset", date: card.expiresAt)
             }
-            if cards.count > ResetRow.menuLimit {
-                Button("Show all reset expirations") {
-                    claudeStore.showingClaude = true
-                    onShowAllResets()
-                }
-                .font(CodexStyle.Typography.caption)
+            if let label = claudeStore.limitResetCheckedLabel {
+                Text(label).font(CodexStyle.Typography.caption).foregroundStyle(CodexPalette.secondaryText)
+            }
+            if cards.count > resetLimit {
+                Button("Show all reset expirations", action: onShowClaude)
+                    .font(CodexStyle.Typography.caption)
+                    .accessibilityLabel("Show all Claude reset expirations")
             }
         }
         .padding(CodexStyle.Spacing.compactPanel)

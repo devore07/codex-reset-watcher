@@ -6,6 +6,7 @@ struct ClaudeDesktopResult: Sendable {
     let fingerprint: Data
     /// Nil when not requested or not known.
     let resets: [ClaudeLimitReset]?
+    let resetsRateLimited: Bool
 }
 
 struct ClaudeDesktopClient: Sendable {
@@ -31,12 +32,20 @@ struct ClaudeDesktopClient: Sendable {
         let report = try Self.decode(try await get(endpoint, auth: auth))
         // Best effort: a failed reset check must not hide valid usage.
         var resets: [ClaudeLimitReset]?
-        if includeResets, let data = try? await get(Self.resetsEndpoint(organization: auth.organization), auth: auth) {
-            resets = ClaudeLimitReset.decode(data)
+        var resetsRateLimited = false
+        if includeResets {
+            do {
+                let data = try await get(Self.resetsEndpoint(organization: auth.organization), auth: auth)
+                resets = ClaudeLimitReset.decode(data)
+            } catch ClaudeDesktopError.rateLimited {
+                resetsRateLimited = true
+            } catch {
+                resets = nil
+            }
         }
         // Discard a response if Desktop switched organizations or sessions during the request.
         guard try credentials.load().fingerprint == auth.fingerprint else { throw ClaudeDesktopError.accountChanged }
-        return ClaudeDesktopResult(report: report, fingerprint: auth.fingerprint, resets: resets)
+        return ClaudeDesktopResult(report: report, fingerprint: auth.fingerprint, resets: resets, resetsRateLimited: resetsRateLimited)
     }
 
     private func get(_ endpoint: URL, auth: ClaudeDesktopSession) async throws -> Data {
@@ -162,7 +171,7 @@ struct ClaudeDesktopClient: Sendable {
             let envelope = try JSONDecoder().decode(Envelope.self, from: data)
             let report = ClaudeUsageReport(
                 receivedAt: now, fiveHour: envelope.five?.value, sevenDay: envelope.seven?.value, fableWeekly: envelope.fable,
-                noFiveHourLimit: envelope.noFiveHourLimit)
+                noFiveHourLimit: envelope.noFiveHourLimit, isDesktop: true)
             guard report.hasUsage else { throw ClaudeDesktopError.invalidResponse }
             return report
         } catch { throw ClaudeDesktopError.invalidResponse }

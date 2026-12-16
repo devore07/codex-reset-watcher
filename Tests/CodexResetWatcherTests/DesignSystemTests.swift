@@ -64,6 +64,16 @@ final class DesignSystemTests: XCTestCase {
         XCTAssertNotEqual(CodexPalette.Reference.lightUrgentText, CodexPalette.Reference.lightUrgentMeter)
     }
 
+    func testCapacityMetersContrastWithTheirTracks() {
+        typealias Palette = CodexPalette.Reference
+        for fill in [Palette.lightAvailableMeter, Palette.lightWarningMeter, Palette.lightUrgentMeter] {
+            XCTAssertGreaterThanOrEqual(contrastRatio(fill, Palette.lightMeterTrack), 3)
+        }
+        for fill in [Palette.darkAvailableMeter, Palette.darkWarningMeter, Palette.darkUrgentMeter] {
+            XCTAssertGreaterThanOrEqual(contrastRatio(fill, Palette.darkMeterTrack), 3)
+        }
+    }
+
     func testSidebarAndMenuSizingKeepsCoreContentReadable() {
         XCTAssertGreaterThanOrEqual(CodexStyle.Typography.sidebarTitleSize, 12)
         XCTAssertGreaterThanOrEqual(CodexStyle.Typography.sidebarDetailSize, 11)

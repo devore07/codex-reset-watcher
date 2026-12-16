@@ -17,12 +17,14 @@ enum CodexPalette {
         static let darkWarningText: UInt = 0xFFD60A
         static let lightUrgentText: UInt = 0xB00020
         static let darkUrgentText: UInt = 0xFF6961
-        static let lightAvailableMeter: UInt = 0x34C759
+        static let lightAvailableMeter: UInt = 0x158340
         static let darkAvailableMeter: UInt = 0x30D158
-        static let lightWarningMeter: UInt = 0xF0A500
+        static let lightWarningMeter: UInt = 0xA86A00
         static let darkWarningMeter: UInt = 0xFFD60A
         static let lightUrgentMeter: UInt = 0xD70015
-        static let darkUrgentMeter: UInt = 0xFF453A
+        static let darkUrgentMeter: UInt = 0xFF6057
+        static let lightMeterTrack: UInt = 0xEBEBEB
+        static let darkMeterTrack: UInt = 0x454547
     }
 
     static var appBackground: Color {
@@ -106,7 +108,7 @@ enum CodexPalette {
     }
 
     static var meterTrack: Color {
-        primaryText.opacity(0.09)
+        Color(lightHex: Reference.lightMeterTrack, darkHex: Reference.darkMeterTrack)
     }
 
     static var availableGreen: Color {

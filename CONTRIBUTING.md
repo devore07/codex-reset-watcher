@@ -20,6 +20,7 @@ Test:
 
 ```bash
 swift test --scratch-path /tmp/codex-reset-watcher-test --jobs 1
+xcrun swift-format lint --recursive Sources Tests
 ```
 
 Package a clickable app bundle:
@@ -51,7 +52,10 @@ open "dist/Codex Reset Watcher.app"
   auth paths, or raw endpoint JSON.
 - Menu-bar UI changes require real popover QA. Confirm the dropdown hugs its
   visible rows with no forced-height blank bands, uses the documented section
-  order, shows all banked reset dates, and contains no cached-snapshot section.
+  order, offers Show all for additional reset dates and keeps its footer on screen.
+  Set `CODEX_UI_TEST_OUTPUT` to an existing temporary directory to inspect
+  native test renders. Confirm actual provider marks, materials, control bounds
+  and Light/Dark appearance in the packaged app as well.
 - Confirm the compact macOS menu bar title shows weekly percentage plus reset
   weekday. Missing weekly data must show `--% | week`, never a 5-hour value or
   reset count; the dropdown must not expose a metric selector during the

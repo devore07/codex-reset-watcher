@@ -41,7 +41,10 @@ the visual priority.
   red for actual availability or urgency state.
 - Usage capacity bars use remaining percentage thresholds from the 2026 refresh:
   green at 60% or higher, amber from 25% through 59%, and red below 25%.
-  Blocked usage windows override the percentage and render danger styling.
+  A Codex account block overrides the meter color and appears in the provider
+  heading. Only identify a particular limit as reached when known. Show old
+  readings in a muted tone and hide elapsed percentages. Keep active fills
+  at least 3:1 against the meter track in Light and Dark.
 - Let icons, borders, badges, and meters carry state. Use colored row fills only
   for real warning or danger states.
 - Do not add decorative gradients or extra background art to routine product
@@ -60,7 +63,9 @@ the visual priority.
   Compact is the default, 600 points wide, with remaining provider usage,
   reset countdowns and last-updated labels for each provider,
   banked Codex reset counts and up to four expiry dates. Further dates use an
-  explicit Open action. Keep old, unavailable, missing and expired states visible.
+  explicit Show all action that selects the active Dashboard. On shorter screens
+  show fewer dates, starting with the earliest expiry. Group additional Fable
+  windows under View all. Keep old, unavailable, missing and expired states visible.
   Its footer retains appearance, Refresh, Settings, Open and Quit. Detailed uses the existing
   provider rows, usage reset timing, account overview and advice at the wider size.
   Changing this selector must not resize or change the desktop window.
@@ -118,6 +123,9 @@ the visual priority.
   Keep the menu bar and its Open, Settings and Quit actions usable in either mode.
   Keep these out of the appearance-only Display settings section. Surface denied
   notification permission and login approval/errors without silently claiming success.
+- Use `DashboardUsageRow` for both providers. Line up the percentage left,
+  meter, countdown and absolute reset time. Give Claude reset checks a separate
+  timestamp from its usage receipt.
 - Desktop reset rows must keep label/detail text and expiry dates in separate
   columns. Do not put the label and large expiry date in one flexible inline
   text row; it will overlap in the default utility-window width.
@@ -159,5 +167,8 @@ Then open the real macOS menu bar dropdown and check:
   Increase Contrast keeps the same information and controls available
 - loading, partial endpoint failure, missing auth, blocked limits, and cached or
   stale snapshots remain understandable without relying on color alone
+- with both overall windows, multiple Fable limits and extra resets, verify
+  Refresh, Open and Quit stay on screen, including with an error visible
+- confirm Show all opens the active Dashboard from Claude settings and a cached snapshot
 - connected Claude with both overall windows, Fable, and four reset cards fits without clipping;
   also check partial, waiting, configuration-changed, and expired Claude states

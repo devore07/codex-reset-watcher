@@ -7,7 +7,9 @@ struct ClaudeResetSection: View {
     var body: some View {
         if store.showsLimitResets {
             VStack(alignment: .leading, spacing: CodexStyle.Spacing.desktopStack) {
-                CodexSectionHeader(title: "Limit resets", detail: store.limitResetCountLabel)
+                CodexSectionHeader(
+                    title: "Limit resets",
+                    detail: [store.limitResetCheckedLabel, store.limitResetCountLabel].compactMap { $0 }.joined(separator: " · "))
                 VStack(spacing: 6) {
                     ForEach(Array(store.limitResetCards.enumerated()), id: \.element.id) { index, card in
                         CreditRowView(credit: card, ordinal: index + 1)

@@ -243,6 +243,205 @@ final class DecodeTests: XCTestCase {
 }
 
 final class CodexAPIClientTests: XCTestCase {
+    func testUnrecognizedCreditsCannotConfirmZero() async throws {
+        for json in [
+            #"{"available_count":null}"#, #"{"available_count":-1}"#, #"{"available_count":2.5}"#,
+            #"{"credits":null}"#, #"{"credits":[{},null,4]}"#, #"{"credits":[{"status":"other"}]}"#,
+        ] {
+            let client = try makeClient { _ in
+                (Data(json.utf8), testHTTPResponse(status: 200, contentType: "application/json"))
+            }
+            do {
+                _ = try await client.fetchResetCredits()
+                XCTFail("Accepted invalid credits: \(json)")
+            } catch CodexAPIError.emptyResponse {}
+        }
+
+        for (json, count) in [
+            (#"{"available_count":0}"#, 0), (#"{"credits":[]}"#, 0),
+            (#"{"credits":[{"status":"redeemed"}]}"#, 0),
+            (#"{"available_count":2,"credits":"malformed"}"#, 2),
+            (#"{"available_count":null,"credits":[null,{"status":"available"}]}"#, 1),
+        ] {
+            let client = try makeClient { _ in
+                (Data(json.utf8), testHTTPResponse(status: 200, contentType: "application/json"))
+            }
+            let response = try await client.fetchResetCredits()
+            XCTAssertEqual(response.availableCount, count, json)
+        }
+    }
+
+    func testUsageRequiresMeaningfulFieldsAndRoundsRemainingDown() async throws {
+        for json in [#"{"rate_limit":{}}"#, #"{"rate_limit":{"primary_window":{"unexpected":42}}}"#] {
+            let client = try makeClient { _ in
+                (Data(json.utf8), testHTTPResponse(status: 200, contentType: "application/json"))
+            }
+            do {
+                _ = try await client.fetchUsage()
+                XCTFail("Accepted empty usage: \(json)")
+            } catch CodexAPIError.emptyResponse {}
+        }
+
+        let client = try makeClient { _ in
+            let json = #"{"rate_limit":{"primary_window":{"used_percent":40.1},"secondary_window":{"used_percent":"99.9"}}}"#
+            return (Data(json.utf8), testHTTPResponse(status: 200, contentType: "application/json"))
+        }
+        let response = try await client.fetchUsage()
+        XCTAssertEqual(response.rateLimit?.primaryWindow?.remainingPercent, 59)
+        XCTAssertEqual(response.rateLimit?.secondaryWindow?.remainingPercent, 0)
+    }
+
+    @MainActor
+    func testEmptyUsageKeepsPreviousCaptureAndAcceptsFreshCredits() async throws {
+        let captured = Date(timeIntervalSince1970: 1_800_000_000)
+        var now = captured
+        let requests = EndpointRequests()
+        let client = try makeClient { request in
+            let endpoint = request.url!.lastPathComponent
+            let attempt = await requests.record(endpoint)
+            let body: String
+            if endpoint == "usage" {
+                body =
+                    attempt == 1
+                    ? #"{"rate_limit":{"primary_window":{"used_percent":27,"limit_window_seconds":604800}}}"#
+                    : #"{"rate_limit":{}}"#
+            } else {
+                body = #"{"available_count":\#(attempt)}"#
+            }
+            return (Data(body.utf8), testHTTPResponse(status: 200, contentType: "application/json"))
+        }
+        let store = ResetCreditsStore(client: client, snapshotPersistence: try makeTemporaryPersistence(), now: { now })
+        await store.refresh()
+        now.addTimeInterval(60)
+        await store.refresh()
+
+        XCTAssertEqual(store.liveState, .partial)
+        XCTAssertEqual(store.usageWindows.first?.remainingPercent, 73)
+        XCTAssertEqual(store.usageCapturedAt, captured)
+        XCTAssertEqual(store.snapshots.first?.usageCapturedAt, captured)
+        XCTAssertEqual(store.resetCountState, .known(2))
+        XCTAssertTrue(store.detail().usageHasError)
+        XCTAssertEqual(store.nudge.tier, .unavailable)
+    }
+
+    @MainActor
+    func testConflictingDatesNeverOverrideCountOrReachNotifications() async throws {
+        for count in [0, 1] {
+            let client = try makeClient { request in
+                let expiry = Date().addingTimeInterval(60).ISO8601Format()
+                let body =
+                    request.url?.lastPathComponent == "usage"
+                    ? #"{"rate_limit":{"primary_window":{"used_percent":50}},"rate_limit_reset_credits":{"available_count":9}}"#
+                    : #"{"available_count":\#(count),"credits":[{"status":"available","expires_at":"\#(expiry)"},{"status":"available"}]}"#
+                return (Data(body.utf8), testHTTPResponse(status: 200, contentType: "application/json"))
+            }
+            let store = ResetCreditsStore(client: client, snapshotPersistence: try makeTemporaryPersistence())
+            await store.refresh()
+            XCTAssertEqual(store.liveState, .partial)
+            XCTAssertEqual(store.resetCountState, .known(count))
+            XCTAssertTrue(store.availableCreditDisplays.isEmpty)
+            XCTAssertTrue(store.detail().resetRows().allSatisfy { $0.credit == nil })
+            XCTAssertEqual(store.detail().totalResetCount, count)
+            XCTAssertEqual(store.snapshots.first?.resetCount, count)
+            XCTAssertEqual(store.snapshots.first?.resetExpiries, [])
+        }
+    }
+
+    @MainActor
+    func testCreditConflictsAreCheckedBeforeTheDisplayCap() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let dates = (1...22).map { now.addingTimeInterval(Double($0) * 3600) }
+        let cases: [(Int?, Int)] = [(21, 21), (nil, 21), (21, 22)]
+        for (reported, rows) in cases {
+            var payload: [String: Any] = [
+                "credits": dates.prefix(rows).reversed().map { ["status": "available", "expires_at": $0.ISO8601Format()] }
+            ]
+            payload["available_count"] = reported
+            let data = try JSONSerialization.data(withJSONObject: payload)
+            let client = try makeClient { request in
+                let usage = Data(#"{"rate_limit":{"primary_window":{"used_percent":50}}}"#.utf8)
+                let body = request.url?.lastPathComponent == "usage" ? usage : data
+                return (body, testHTTPResponse(status: 200, contentType: "application/json"))
+            }
+            let store = ResetCreditsStore(client: client, snapshotPersistence: try makeTemporaryPersistence(), now: { now })
+            await store.refresh()
+            let conflict = rows == 22
+            let expected = conflict ? [] : Array(dates.prefix(20))
+            XCTAssertEqual(store.liveState, conflict ? .partial : .live)
+            XCTAssertEqual(store.resetCountState, .known(20))
+            XCTAssertEqual(store.detail().resetRows().compactMap { $0.credit?.expiresAt }, expected)
+            XCTAssertEqual(store.availableCreditDisplays.compactMap(\.expiresAt), expected)
+            XCTAssertEqual(store.snapshots.first?.resetExpiries, expected)
+        }
+    }
+
+    @MainActor
+    func testElapsedCreditAndOldUsageCannotDriveLiveAdvice() async throws {
+        var now = Date(timeIntervalSince1970: 1_800_000_000)
+        let expiry = now.addingTimeInterval(60).ISO8601Format()
+        let client = try makeClient { request in
+            let body =
+                request.url?.lastPathComponent == "usage"
+                ? #"{"rate_limit":{"primary_window":{"used_percent":91,"limit_window_seconds":604800,"reset_after_seconds":604800}}}"#
+                : #"{"available_count":1,"credits":[{"status":"available","expires_at":"\#(expiry)"}]}"#
+            return (Data(body.utf8), testHTTPResponse(status: 200, contentType: "application/json"))
+        }
+        let store = ResetCreditsStore(client: client, snapshotPersistence: try makeTemporaryPersistence(), now: { now })
+        await store.refresh()
+        XCTAssertEqual(store.nudge.tier, .expiringReset)
+        now.addTimeInterval(60)
+        XCTAssertEqual(store.resetCountState, .unavailable)
+        XCTAssertTrue(store.availableCredits.isEmpty)
+        XCTAssertTrue(store.availableCreditDisplays.isEmpty)
+        XCTAssertEqual(store.detail().resetRows().first?.credit?.expiresAt, now)
+        XCTAssertEqual(store.nudge.tier, .unavailable)
+        now.addTimeInterval(300)
+        XCTAssertEqual(store.nudge.detail, "Last reading is old")
+    }
+
+    func testRetryAfterSupportsHTTPDateAndBoundsMalformedInput() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(CodexAPIClient.retryDate(after: "Fri, 15 Jan 2027 08:01:00 GMT", now: now), now.addingTimeInterval(60))
+        XCTAssertEqual(CodexAPIClient.retryDate(after: "nonsense", now: now), now.addingTimeInterval(300))
+        XCTAssertEqual(CodexAPIClient.retryDate(after: String(UInt.max), now: now), now.addingTimeInterval(86_400))
+    }
+
+    @MainActor
+    func testRetryAfterIsPerEndpointAndRefreshDoesNotExtendIt() async throws {
+        var now = Date(timeIntervalSince1970: 1_800_000_000)
+        let requests = EndpointRequests()
+        let client = try makeClient { request in
+            let endpoint = request.url!.lastPathComponent
+            let isUsage = endpoint == "usage"
+            if await requests.record(endpoint) == 1 {
+                return (Data(), testHTTPResponse(status: 429, contentType: "application/json", retryAfter: isUsage ? "30" : "90"))
+            }
+            let body = isUsage ? #"{"rate_limit":{"primary_window":{"used_percent":25}}}"# : #"{"available_count":0}"#
+            return (Data(body.utf8), testHTTPResponse(status: 200, contentType: "application/json"))
+        }
+        let store = ResetCreditsStore(client: client, snapshotPersistence: try makeTemporaryPersistence(), now: { now })
+        await store.refresh()
+        XCTAssertTrue(store.usageErrorMessage?.contains(now.addingTimeInterval(30).formatted(date: .abbreviated, time: .standard)) == true)
+        now.addTimeInterval(10)
+        await store.refresh()
+        XCTAssertNil(store.lastChecked)
+        let initial = await requests.counts
+        XCTAssertEqual(initial, ["usage": 1, "rate-limit-reset-credits": 1])
+        now.addTimeInterval(20)
+        await store.refresh()
+        XCTAssertEqual(store.liveState, .partial)
+        XCTAssertEqual(store.usageCapturedAt, now)
+        XCTAssertEqual(store.resetCountState, .unavailable)
+        let partial = await requests.counts
+        XCTAssertEqual(partial, ["usage": 2, "rate-limit-reset-credits": 1])
+        now.addTimeInterval(60)
+        await store.refresh()
+        XCTAssertEqual(store.liveState, .live)
+        XCTAssertEqual(store.resetCountState, .known(0))
+        let final = await requests.counts
+        XCTAssertEqual(final, ["usage": 3, "rate-limit-reset-credits": 2])
+    }
+
     func testFetchUsageSetsAuthorizationAndAccountHeaders() async throws {
         let client = try makeClient(
             authJSON: makeAuthJSON(accessToken: "not-a-jwt", accountID: "acct_fallback")
@@ -253,7 +452,7 @@ final class CodexAPIClientTests: XCTestCase {
                 throw TestError.unexpectedHeader
             }
 
-            let body = #"{"plan_type":"pro","rate_limit":{}}"#.data(using: .utf8)!
+            let body = #"{"plan_type":"pro","rate_limit":{"primary_window":{"used_percent":25}}}"#.data(using: .utf8)!
             return (body, testHTTPResponse(status: 200, contentType: "application/json"))
         }
 
@@ -386,6 +585,7 @@ final class CodexAPIClientTests: XCTestCase {
 
     @MainActor
     func testStoreUsesServerCountAndActiveDetailShowsAvailableCreditsOnly() async throws {
+        let now = Date()
         let client = try makeClient { request in
             switch request.url?.path {
             case "/backend-api/wham/rate-limit-reset-credits":
@@ -396,11 +596,11 @@ final class CodexAPIClientTests: XCTestCase {
                     {
                       "id": "credit-1",
                       "status": "available",
-                      "expires_at": "2026-07-11T21:13:00Z"
+                      "expires_at": "\(now.addingTimeInterval(86_400).ISO8601Format())"
                     },
                     {
                       "status": "available",
-                      "expires_at": "2026-07-12T21:13:00Z"
+                      "expires_at": "\(now.addingTimeInterval(172_800).ISO8601Format())"
                     },
                     {
                       "id": "credit-used",
@@ -413,7 +613,7 @@ final class CodexAPIClientTests: XCTestCase {
                 return (body, testHTTPResponse(status: 200, contentType: "application/json"))
 
             case "/backend-api/wham/usage":
-                let body = #"{"plan_type":"pro","rate_limit":{}}"#.data(using: .utf8)!
+                let body = #"{"plan_type":"pro","rate_limit":{"primary_window":{"used_percent":25}}}"#.data(using: .utf8)!
                 return (body, testHTTPResponse(status: 200, contentType: "application/json"))
 
             default:
@@ -700,6 +900,7 @@ final class CodexAPIClientTests: XCTestCase {
         await store.refresh()
 
         XCTAssertTrue(store.usageWindows.allSatisfy { !$0.limitReached })
+        XCTAssertTrue(store.detail().isBlocked)
         XCTAssertEqual(store.nudge.tier, .blocked)
         XCTAssertEqual(store.nudge.title, "Blocked now")
         XCTAssertEqual(store.statusSymbolName, "exclamationmark.octagon")
@@ -761,6 +962,14 @@ final class CodexAPIClientTests: XCTestCase {
         )
     }
 
+}
+
+private actor EndpointRequests {
+    private(set) var counts: [String: Int] = [:]
+    func record(_ endpoint: String) -> Int {
+        counts[endpoint, default: 0] += 1
+        return counts[endpoint, default: 0]
+    }
 }
 
 private enum TestError: Error {

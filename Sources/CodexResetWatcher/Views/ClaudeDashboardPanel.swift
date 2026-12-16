@@ -15,28 +15,23 @@ struct ClaudeDashboardPanel: View {
                 }
                 .controlSize(.small)
             }
-            Text(store.connected ? "Source: \(store.sourceLabel)" : "Optional subscription connection")
-                .font(CodexStyle.Typography.caption)
-                .foregroundStyle(CodexPalette.secondaryText)
-
-            ClaudeUsageRows(store: store, heading: "Current limits")
-            ClaudeResetSection(store: store)
+            if store.connected {
+                ClaudeUsageRows(store: store, heading: "Current limits", dashboard: true)
+                ClaudeResetSection(store: store)
+            } else {
+                Text(store.emptyMessage)
+                    .font(CodexStyle.Typography.body)
+                    .foregroundStyle(CodexPalette.secondaryText)
+                    .padding(CodexStyle.Spacing.panel)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .codexPanel(shadow: false)
+            }
 
             if let error = store.errorMessage {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .font(CodexStyle.Typography.body)
                     .foregroundStyle(CodexPalette.warningText)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-            if store.connected {
-                Text(
-                    store.desktopEnabled
-                        ? "Desktop and web subscription usage. Checks every five minutes; Refresh requests a new reading."
-                        : "Updates when terminal Claude Code reports usage. Refresh rereads the local report; the CLI feed does not supply Fable usage."
-                )
-                .font(CodexStyle.Typography.caption)
-                .foregroundStyle(CodexPalette.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .onAppear { store.reload() }
