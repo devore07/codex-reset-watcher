@@ -6,7 +6,6 @@ PRODUCT_NAME="CodexResetWatcher"
 APP_NAME="Codex Reset Watcher"
 BUNDLE_ID="com.jordanedai.codex-reset-watcher"
 VERSION="0.11.5"
-BUILD_NUMBER="1"
 MIN_SYSTEM_VERSION="14.0"
 CONFIGURATION="${CONFIGURATION:-debug}"
 SCRATCH_PATH="${SWIFTPM_SCRATCH_PATH:-/tmp/codex-reset-watcher-build}"
@@ -67,9 +66,21 @@ fi
 
 rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_MACOS" "$APP_RESOURCES" "$APP_HELPERS"
+SPARKLE_ARTIFACTS=("$SCRATCH_PATH"/artifacts/*/Sparkle)
+[[ ${#SPARKLE_ARTIFACTS[@]} == 1 && -f "${SPARKLE_ARTIFACTS[0]}/LICENSE" ]] || {
+  echo "Missing or ambiguous SwiftPM Sparkle artifact." >&2
+  exit 1
+}
+SPARKLE="${SPARKLE_ARTIFACTS[0]}"
+mkdir -p "$APP_CONTENTS/Frameworks"
+ditto "$SPARKLE/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework" "$APP_CONTENTS/Frameworks/Sparkle.framework"
+cp "$SPARKLE/LICENSE" "$APP_RESOURCES/Sparkle-LICENSE.txt"
 cp "$BUILD_BINARY" "$APP_BINARY"
 cp "$HELPER_BINARY" "$APP_HELPERS/ClaudeUsageBridge"
 chmod +x "$APP_BINARY"
+# Resolve the shipped framework directly, independent of SwiftPM's build-directory rpaths.
+SPARKLE_LIB="Sparkle.framework/Versions/B/Sparkle"
+xcrun install_name_tool -change "@rpath/$SPARKLE_LIB" "@executable_path/../Frameworks/$SPARKLE_LIB" "$APP_BINARY"
 # Xcode 27 SwiftPM records the minimum macOS as the SDK; macOS then draws the dashboard over its title bar buttons.
 SDK_VERSION="$(/usr/bin/xcrun --sdk macosx --show-sdk-version)"
 RECORDED_SDKS="$(/usr/bin/xcrun vtool -show-build "$APP_BINARY" | /usr/bin/awk '$1 == "sdk" { print $2 }' | /usr/bin/sort -u)"
@@ -119,7 +130,17 @@ cp "$ROOT_DIR/Assets/ProviderMarks/README.md" "$APP_RESOURCES/ProviderMarks-Attr
 /usr/bin/plutil -insert CFBundleDisplayName -string "$APP_NAME" "$INFO_PLIST"
 /usr/bin/plutil -insert CFBundlePackageType -string "APPL" "$INFO_PLIST"
 /usr/bin/plutil -insert CFBundleShortVersionString -string "$VERSION" "$INFO_PLIST"
-/usr/bin/plutil -insert CFBundleVersion -string "$BUILD_NUMBER" "$INFO_PLIST"
+/usr/bin/plutil -insert CFBundleVersion -string "$VERSION" "$INFO_PLIST"
+/usr/bin/plutil -insert SUFeedURL -string "https://github.com/devore07/codex-reset-watcher/releases/latest/download/appcast.xml" "$INFO_PLIST"
+/usr/bin/plutil -insert SUPublicEDKey -string "$(cat "$ROOT_DIR/Assets/SparklePublicKey.txt")" "$INFO_PLIST"
+/usr/bin/plutil -insert SUScheduledCheckInterval -integer 86400 "$INFO_PLIST"
+/usr/bin/plutil -insert SUSignedFeedFailureExpirationInterval -integer 0 "$INFO_PLIST"
+for key in SURequireSignedFeed SURequireFeedBundleIdentifier SUVerifyUpdateBeforeExtraction; do
+  /usr/bin/plutil -insert "$key" -bool YES "$INFO_PLIST"
+done
+for key in SUEnableAutomaticChecks SUAllowsAutomaticUpdates SUAllowsPackageUpdates SUAllowsKeyRotationBeforeExtraction SUEnableSystemProfiling SUShowReleaseNotes; do
+  /usr/bin/plutil -insert "$key" -bool NO "$INFO_PLIST"
+done
 /usr/bin/plutil -insert LSApplicationCategoryType -string "public.app-category.developer-tools" "$INFO_PLIST"
 /usr/bin/plutil -insert LSMinimumSystemVersion -string "$MIN_SYSTEM_VERSION" "$INFO_PLIST"
 /usr/bin/plutil -insert NSPrincipalClass -string "NSApplication" "$INFO_PLIST"

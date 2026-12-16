@@ -62,6 +62,43 @@ open "dist/Codex Reset Watcher.app"
   temporary weekly-only phase.
 - Keep release zips versioned. Do not upload wildcard or stale `dist/` artifacts.
 
+## Sign and publish a stable update
+
+The tag workflow stages a **draft**. Only publish from
+`devore07/codex-reset-watcher`. Use a higher three-part version for each
+release. The build script uses it for both bundle version fields. The updater
+fetches `appcast.xml` from the release marked latest.
+
+1. Review the tag commit and its CI results. On a trusted Mac, run
+   `./script/package.sh` from that checkout to resolve the pinned signing tools.
+   Prefer `./script/package.sh --notarize` when Developer ID is available.
+2. Choose the exact versioned ZIP to publish. If using the draft ZIP, download
+   it to a separate folder, confirm its digest against the reviewed CI build
+   and inspect the extracted app before authorizing a signature. If using
+   a local notarized build, replace the draft ZIP with that verified build.
+3. Run the check below without `--sign` first. It checks bundle and updater
+   configuration. It cannot establish the origin of an arbitrary binary.
+   Only sign an artifact you trust.
+
+   ```bash
+   python3 script/sign_update.py dist/Codex.Reset.Watcher.v0.11.5.zip
+   python3 script/sign_update.py --sign dist/Codex.Reset.Watcher.v0.11.5.zip
+   ```
+
+4. The second command uses the dedicated Sparkle Keychain account
+   `devore07.codex-reset-watcher.updates`. It checks the public key against
+   `Assets/SparklePublicKey.txt`, signs and verifies the ZIP, and writes the
+   signed `appcast.xml` beside it. Use the same `SWIFTPM_SCRATCH_PATH` as the
+   build. No signing key is needed in GitHub Actions.
+5. Attach that exact XML and ZIP to the draft. Do not edit the XML or
+   recompress the ZIP. Verify the asset digests, then publish as the latest
+   stable release. Test **Check for Updates…** from a previous build.
+
+Keep an encrypted offline backup of the signing key. A lost key requires
+a new trusted manual installation. Never commit or upload a private key.
+When upgrading Sparkle, review the release, update the archive checksum
+and both signing tool hashes, and repeat the signing and installation tests.
+
 ## Icon
 
 The checked-in `Assets/AppIcon.icns` is used by normal builds. To regenerate the icon:

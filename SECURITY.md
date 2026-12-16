@@ -40,6 +40,22 @@ certificate contacts. This is a bounded audit result, not a guarantee that a
 scanner can recognize every possible secret. Do not commit real usage screenshots,
 auth/cookie files, diagnostic output, or private account reports.
 
+## Application updates
+
+Sparkle 2.11.0 is pinned by SHA-256 in the macOS package manifest. The app
+uses the fork's fixed HTTPS feed, requires an Ed25519 signature on the feed,
+checks the bundle identifier and accepts only newer stable versioned ZIP
+URLs in that fork. The archive must pass signature verification before
+extraction. The feed signature requirement never expires. Package installers,
+automatic installation, pre-extraction key rotation and remote release notes
+are disabled. Installation requires user confirmation.
+
+Keep the private signing key separate from the GitHub release host. The tag
+workflow stages a draft for [local signing](CONTRIBUTING.md#sign-and-publish-a-stable-update).
+Update signatures establish continuity with the public key embedded in the
+installed copy. The first installation must come from a trusted source.
+Apple Developer ID signing and notarization remain separate checks.
+
 ## Runtime Handling
 
 Codex Reset Watcher:

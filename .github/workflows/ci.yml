@@ -78,4 +78,5 @@ jobs:
 
           zipinfo -1 "dist/Codex Reset Watcher.zip" | grep -Fx "Codex Reset Watcher.app/Contents/MacOS/CodexResetWatcher" >/dev/null
           VERSION="$(plutil -extract CFBundleShortVersionString raw -o - "dist/Codex Reset Watcher.app/Contents/Info.plist")"
+          python3 script/sign_update.py "dist/Codex.Reset.Watcher.v${VERSION}.zip"
           zipinfo -1 "dist/Codex.Reset.Watcher.v${VERSION}.zip" | grep -Fx "Codex Reset Watcher.app/Contents/MacOS/CodexResetWatcher" >/dev/null

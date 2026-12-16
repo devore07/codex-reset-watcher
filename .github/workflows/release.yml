@@ -21,6 +21,7 @@ jobs:
 
   package:
     name: Package app
+    if: github.repository == 'devore07/codex-reset-watcher'
     needs: secrets
     runs-on: macos-15
     env:
@@ -104,6 +105,7 @@ jobs:
 
           RELEASE_ZIP="dist/Codex.Reset.Watcher.v${APP_VERSION}.zip"
           test -f "$RELEASE_ZIP"
+          python3 script/sign_update.py "$RELEASE_ZIP"
           /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
           zipinfo -1 "$RELEASE_ZIP" | grep -Fx "Codex Reset Watcher.app/Contents/MacOS/CodexResetWatcher" >/dev/null
           unzip -t "$RELEASE_ZIP"
@@ -118,12 +120,14 @@ jobs:
             spctl --assess --type execute --verbose "$EXTRACTED_APP"
           fi
 
+          shasum -a 256 "$RELEASE_ZIP" >> "$GITHUB_STEP_SUMMARY"
           echo "RELEASE_ZIP=$RELEASE_ZIP" >> "$GITHUB_ENV"
 
-      - name: Upload release asset
+      - name: Stage draft for local update signing
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: ${{ env.RELEASE_ZIP }}
           body_path: CHANGELOG.md
-          draft: false
+          # Add the signed appcast locally before making this the latest release.
+          draft: true
           prerelease: false

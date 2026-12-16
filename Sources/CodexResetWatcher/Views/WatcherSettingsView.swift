@@ -3,6 +3,7 @@ import SwiftUI
 
 struct WatcherSettingsView: View {
     @ObservedObject var notifications: UsageNotifications
+    @ObservedObject var updates: AppUpdates
     @AppStorage(AppDelegate.showDockIconKey) private var showDockIcon = true
     @AppStorage(MenuBarProvider.key) private var menuBarProvider = MenuBarProvider.alternate
     @State private var loginStatus = SMAppService.mainApp.status
@@ -22,9 +23,25 @@ struct WatcherSettingsView: View {
                 Picker("Show", selection: $menuBarProvider) {
                     ForEach(MenuBarProvider.allCases) { Text($0.title).tag($0) }
                 }
-                Text("Alternate switches every 10 seconds. Choose one to hold it in the menu bar and hide the other in the dropdown. The dashboard still shows both.")
-                    .font(CodexStyle.Typography.caption)
-                    .foregroundStyle(CodexPalette.secondaryText)
+                Text(
+                    "Alternate switches every 10 seconds. Choose one to hold it in the menu bar and hide the other in the dropdown. The dashboard still shows both."
+                )
+                .font(CodexStyle.Typography.caption)
+                .foregroundStyle(CodexPalette.secondaryText)
+            }
+            Section("Updates") {
+                if let version = updates.version {
+                    LabeledContent("Version \(version)") {
+                        Button("Check for Updates…", action: updates.check)
+                            .disabled(!updates.canCheck)
+                    }
+                    Toggle("Check daily", isOn: Binding(get: { updates.automatic }, set: updates.setAutomatic))
+                    Text("Checks GitHub for signed stable releases. You choose when to install and restart.")
+                        .font(CodexStyle.Typography.caption)
+                        .foregroundStyle(CodexPalette.secondaryText)
+                } else {
+                    Text("Open the packaged app to check for updates.")
+                }
             }
             Section("Startup") {
                 Toggle(
@@ -73,8 +90,7 @@ struct WatcherSettingsView: View {
         .scrollContentBackground(.hidden)
         .codexWindowSurface()
         .codexButtonStyle()
-        .frame(width: 500)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 500, height: 610)
         .onAppear { loginStatus = SMAppService.mainApp.status }
         .onChange(of: scenePhase) {
             if scenePhase == .active { loginStatus = SMAppService.mainApp.status }

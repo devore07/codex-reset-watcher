@@ -13,6 +13,13 @@ expiry timestamps so warnings do not repeat after restart. Expired keys are
 pruned while notification checks run; no raw credit IDs or credentials are saved.
 Launch at login is an explicit, optional macOS Login Items registration.
 
+**App updates** are checked on request or daily if enabled in Settings.
+Sparkle contacts this fork's public GitHub Releases feed and GitHub's asset
+delivery service. GitHub can see normal request metadata such as the IP
+address and user agent. Checks do not include provider credentials, usage
+data or account labels. Sparkle system profiling is disabled. Update
+preferences, check times and skipped versions are stored locally.
+
 The app reads your existing Codex Desktop login from:
 
 ```text

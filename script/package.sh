@@ -31,7 +31,12 @@ resource_flag=--norsrc
 if [[ ${1:-} == --notarize ]]; then
   # Preserve signing metadata outside the app's ZIP tree.
   resource_flag=--sequesterRsrc
-  for target in "$APP_BUNDLE/Contents/Helpers/ClaudeUsageBridge" "$APP_BUNDLE"; do
+  framework="$APP_BUNDLE/Contents/Frameworks/Sparkle.framework"
+  nested="$framework/Versions/B"
+  /usr/bin/codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" \
+    --preserve-metadata=entitlements "$nested/XPCServices/Downloader.xpc"
+  for target in "$nested/XPCServices/Installer.xpc" "$nested/Autoupdate" "$nested/Updater.app" \
+    "$framework" "$APP_BUNDLE/Contents/Helpers/ClaudeUsageBridge" "$APP_BUNDLE"; do
     /usr/bin/codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$target"
   done
   /usr/bin/codesign --verify --deep --strict "$APP_BUNDLE"
