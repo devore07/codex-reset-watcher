@@ -35,7 +35,7 @@ struct WatcherSettingsView: View {
                         Button("Check for Updates…", action: updates.check)
                             .disabled(!updates.canCheck)
                     }
-                    Toggle("Check daily", isOn: Binding(get: { updates.automatic }, set: updates.setAutomatic))
+                    Toggle("Check daily", isOn: Binding(get: { updates.automatic }, set: { updates.setAutomatic($0) }))
                     Text("Checks GitHub for signed stable releases. You choose when to install and restart.")
                         .font(CodexStyle.Typography.caption)
                         .foregroundStyle(CodexPalette.secondaryText)
