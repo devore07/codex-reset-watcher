@@ -105,13 +105,13 @@ jobs:
           RELEASE_ZIP="dist/Codex.Reset.Watcher.v${APP_VERSION}.zip"
           test -f "$RELEASE_ZIP"
           /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
-          zipinfo -1 "$RELEASE_ZIP" | grep -q "Codex Reset Watcher.app/Contents/MacOS/CodexResetWatcher"
+          zipinfo -1 "$RELEASE_ZIP" | grep -Fx "Codex Reset Watcher.app/Contents/MacOS/CodexResetWatcher" >/dev/null
           unzip -t "$RELEASE_ZIP"
           CHECK_DIR="$(mktemp -d)"
           ditto -x -k "$RELEASE_ZIP" "$CHECK_DIR"
           EXTRACTED_APP="$CHECK_DIR/Codex Reset Watcher.app"
           codesign --verify --deep --strict "$EXTRACTED_APP"
-          if codesign -dv --verbose=4 "$EXTRACTED_APP" 2>&1 | grep -q '^Signature=adhoc$'; then
+          if codesign -dv --verbose=4 "$EXTRACTED_APP" 2>&1 | grep -Fx 'Signature=adhoc' >/dev/null; then
             echo "::warning::Ad-hoc build. This release does not have Developer ID or notarization."
           else
             xcrun stapler validate "$EXTRACTED_APP"

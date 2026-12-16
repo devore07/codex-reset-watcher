@@ -27,18 +27,21 @@ VERSIONED_ZIP_PATH="$ROOT_DIR/dist/Codex.Reset.Watcher.v$VERSION.zip"
 
 WORK="$(mktemp -d "$ROOT_DIR/dist/package.XXXXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
+resource_flag=--norsrc
 if [[ ${1:-} == --notarize ]]; then
+  # Preserve signing metadata outside the app's ZIP tree.
+  resource_flag=--sequesterRsrc
   for target in "$APP_BUNDLE/Contents/Helpers/ClaudeUsageBridge" "$APP_BUNDLE"; do
     /usr/bin/codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$target"
   done
   /usr/bin/codesign --verify --deep --strict "$APP_BUNDLE"
   bash script/verify_claude_package.sh "$APP_BUNDLE"
-  ditto -c -k --keepParent "$APP_BUNDLE" "$WORK/submission.zip"
+  ditto -c -k "$resource_flag" --keepParent "$APP_BUNDLE" "$WORK/submission.zip"
   xcrun notarytool submit "$WORK/submission.zip" --keychain-profile "$NOTARY_PROFILE" --wait
   xcrun stapler staple "$APP_BUNDLE"
 fi
 
-ditto -c -k --keepParent "$APP_BUNDLE" "$WORK/final.zip"
+ditto -c -k "$resource_flag" --keepParent "$APP_BUNDLE" "$WORK/final.zip"
 if [[ ${1:-} == --notarize ]]; then
   ditto -x -k "$WORK/final.zip" "$WORK/check"
   extracted="$WORK/check/Codex Reset Watcher.app"
