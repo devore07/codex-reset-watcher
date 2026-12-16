@@ -8,6 +8,7 @@ struct WatcherSettingsView: View {
     @AppStorage(MenuBarProvider.key) private var menuBarProvider = MenuBarProvider.alternate
     @State private var loginStatus = SMAppService.mainApp.status
     @State private var loginError: String?
+    @State private var showingChanges = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -15,35 +16,7 @@ struct WatcherSettingsView: View {
             Section("General") {
                 Toggle("Show Dock icon", isOn: $showDockIcon)
                     .onChange(of: showDockIcon) { _, visible in AppDelegate.setDockIconVisible(visible) }
-                Text("When hidden, open the dashboard, Settings, or quit from the menu bar.")
-                    .font(CodexStyle.Typography.caption)
-                    .foregroundStyle(CodexPalette.secondaryText)
-            }
-            Section("Menu bar") {
-                Picker("Show", selection: $menuBarProvider) {
-                    ForEach(MenuBarProvider.allCases) { Text($0.title).tag($0) }
-                }
-                Text(
-                    "Alternate switches every 10 seconds. Choose one to hold it in the menu bar and hide the other in the dropdown. The dashboard still shows both."
-                )
-                .font(CodexStyle.Typography.caption)
-                .foregroundStyle(CodexPalette.secondaryText)
-            }
-            Section("Updates") {
-                if let version = updates.version {
-                    LabeledContent("Version \(version)") {
-                        Button("Check for Updates…", action: updates.check)
-                            .disabled(!updates.canCheck)
-                    }
-                    Toggle("Check daily", isOn: Binding(get: { updates.automatic }, set: { updates.setAutomatic($0) }))
-                    Text("Checks GitHub for signed stable releases. You choose when to install and restart.")
-                        .font(CodexStyle.Typography.caption)
-                        .foregroundStyle(CodexPalette.secondaryText)
-                } else {
-                    Text("Open the packaged app to check for updates.")
-                }
-            }
-            Section("Startup") {
+                if !showDockIcon { caption("Use the menu bar to open the app, change settings or quit.") }
                 Toggle(
                     "Launch at login",
                     isOn: Binding(
@@ -55,6 +28,16 @@ struct WatcherSettingsView: View {
                 }
                 if let loginError { Text(loginError).foregroundStyle(CodexPalette.warningText) }
             }
+            Section("Menu bar") {
+                Picker("Show", selection: $menuBarProvider) {
+                    ForEach(MenuBarProvider.allCases) { Text($0.title).tag($0) }
+                }
+                .accessibilityLabel("Menu bar provider")
+                caption(
+                    menuBarProvider == .alternate
+                        ? "Switches every 10 seconds when Claude is connected."
+                        : "The dashboard still shows both providers.")
+            }
             Section("Notifications") {
                 Toggle(
                     "Enable notifications",
@@ -63,19 +46,16 @@ struct WatcherSettingsView: View {
                         set: { value in Task { await notifications.setEnabled(value) } })
                 )
                 .disabled(notifications.requestingPermission)
-                Toggle("Warn when usage capacity is low", isOn: $notifications.lowUsageEnabled)
-                    .disabled(!notifications.enabled)
-                Picker("Remaining capacity", selection: $notifications.threshold) {
-                    ForEach([10, 20, 25], id: \.self) { value in Text("\(value)% or less").tag(value) }
+                if notifications.enabled {
+                    Toggle("Low remaining capacity", isOn: $notifications.lowUsageEnabled)
+                    if notifications.lowUsageEnabled {
+                        Picker("Remaining capacity", selection: $notifications.threshold) {
+                            ForEach([10, 20, 25], id: \.self) { value in Text("\(value)% or less").tag(value) }
+                        }
+                    }
+                    Toggle("Codex reset expires within 24 hours", isOn: $notifications.expiryEnabled)
                 }
-                .disabled(!notifications.enabled || !notifications.lowUsageEnabled)
-                Toggle("Warn when a Codex reset expires within 24 hours", isOn: $notifications.expiryEnabled)
-                    .disabled(!notifications.enabled)
-                Text(
-                    "Quiet alerts while the watcher is running. Uses fresh readings only. Low-capacity warnings cover Codex and Claude overall limits, once per window; without a reset time, at most once per 24 hours."
-                )
-                .font(CodexStyle.Typography.caption)
-                .foregroundStyle(CodexPalette.secondaryText)
+                caption("Quiet alerts for low capacity and expiring resets while the app runs.")
                 if let message = notifications.message {
                     Text(message).foregroundStyle(CodexPalette.warningText)
                     Button("Open Notification Settings") {
@@ -85,16 +65,55 @@ struct WatcherSettingsView: View {
                     }
                 }
             }
+            Section("Updates") {
+                if let version = updates.version {
+                    HStack {
+                        Text("Version \(version)")
+                        Spacer()
+                        if let summary = updates.releaseSummary {
+                            Button("What’s New") { showingChanges = true }
+                                .popover(isPresented: $showingChanges) {
+                                    VStack(alignment: .leading, spacing: CodexStyle.Spacing.desktopStack) {
+                                        Text("What’s New in \(version)").font(CodexStyle.Typography.bodyStrong)
+                                        Text(summary).fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    .frame(width: 288, alignment: .leading)
+                                    .padding(CodexStyle.Spacing.panel)
+                                }
+                        }
+                        Button("Check for Updates…", action: updates.check)
+                            .disabled(!updates.canCheck)
+                    }
+                    Toggle(isOn: Binding(get: { updates.automatic }, set: { updates.setAutomatic($0) })) {
+                        Text("Check daily")
+                        caption("Checks GitHub for signed updates. You choose when to install.")
+                    }
+                    LabeledContent("Last successful check") {
+                        Text(updates.lastSuccessfulCheck?.formatted(date: .abbreviated, time: .shortened) ?? "None yet")
+                            .foregroundStyle(CodexPalette.secondaryText)
+                    }
+                } else {
+                    Text("Open the packaged app to check for updates.")
+                }
+            }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .codexWindowSurface()
         .codexButtonStyle()
         .frame(width: 500, height: 610)
-        .onAppear { loginStatus = SMAppService.mainApp.status }
-        .onChange(of: scenePhase) {
-            if scenePhase == .active { loginStatus = SMAppService.mainApp.status }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            loginStatus = SMAppService.mainApp.status
+            await notifications.refreshAuthorization()
         }
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(text)
+            .font(CodexStyle.Typography.caption)
+            .foregroundStyle(CodexPalette.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {

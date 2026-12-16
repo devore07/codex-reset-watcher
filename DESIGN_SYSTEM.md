@@ -112,13 +112,18 @@ the visual priority.
   and reset weekday. Missing timing uses `week`; missing weekly data uses `--%`.
   Both providers' old/failed readings carry `*` with an explanatory tooltip; passed resets
   show `--% | updating`. Keep reset counts and account labels out of the title.
+  Reserve the wider reading's actual menu-font width only while rotating.
+  Keep spacing characters out of VoiceOver and help text. Verify width in the
+  native status item because it can ignore SwiftUI layout frames.
 - Preserve the former 5-hour design in `MENU_BAR_DISPLAY_PLAN.md`; restore its
   selector and time cue only after the endpoint reliably returns that window.
 - Menu rows should fit without horizontal clipping. If text gets tight, shorten
   copy before shrinking fonts.
 - Prefer `LimitMeterView` for every usage/capacity bar so color thresholds,
   clamping, and accessibility labels stay consistent.
-- Settings contains Show Dock icon, native launch-at-login and opt-in notification controls.
+- General groups Show Dock icon and Launch at login. Reveal notification
+  choices only when enabled. Updates shows the installed version, offline
+  release summary and last verified check. Keep these controls in Settings.
   Dock visibility defaults on, applies immediately and persists across launches.
   Keep the menu bar and its Open, Settings and Quit actions usable in either mode.
   Keep these out of the appearance-only Display settings section. Surface denied

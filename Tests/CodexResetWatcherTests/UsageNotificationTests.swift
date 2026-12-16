@@ -51,6 +51,7 @@ final class UsageNotificationTests: XCTestCase {
                 return true
             }, deliver: { delivered.append($0.id) })
         XCTAssertFalse(disabled.enabled)
+        await disabled.refreshAuthorization()
         await disabled.send([alert], now: now)
         XCTAssertTrue(delivered.isEmpty)
 
@@ -60,9 +61,18 @@ final class UsageNotificationTests: XCTestCase {
         XCTAssertTrue(delivered.isEmpty)
         XCTAssertNotNil(denied.message)
 
-        let first = UsageNotifications(defaults: defaults, authorized: { true }, deliver: { delivered.append($0.id) })
+        var permissionChecks = 0
+        let first = UsageNotifications(
+            defaults: defaults,
+            authorized: {
+                permissionChecks += 1
+                return true
+            }, deliver: { delivered.append($0.id) })
+        await first.send([], now: now)
+        XCTAssertNil(defaults.object(forKey: "sentUsageAlerts"))
         await first.send([alert, alert], now: now)
         await first.send([alert], now: now.addingTimeInterval(15))
+        XCTAssertEqual(permissionChecks, 1)
         XCTAssertEqual(delivered.count, 1)
         let restarted = UsageNotifications(defaults: defaults, authorized: { true }, deliver: { delivered.append($0.id) })
         await restarted.send([alert], now: now.addingTimeInterval(30))
@@ -72,6 +82,37 @@ final class UsageNotificationTests: XCTestCase {
         XCTAssertEqual(delivered.count, 2)
         let saved = try XCTUnwrap(defaults.dictionary(forKey: "sentUsageAlerts"))
         XCTAssertTrue(saved.keys.allSatisfy { $0.count == 64 && !$0.contains("fixture") })
+        await restarted.send([], now: nextPeriod.expiresAt)
+        XCTAssertEqual(defaults.dictionary(forKey: "sentUsageAlerts")?.count, 0)
+    }
+
+    @MainActor
+    func testSettingsRefreshHandlesRevocationWithoutLosingDeliveryErrors() async throws {
+        let name = "watcher-notification-test-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(true, forKey: "notificationsEnabled")
+        @MainActor final class Permission { var allowed = false }
+        let permission = Permission()
+        let notifications = UsageNotifications(
+            defaults: defaults, authorized: { permission.allowed },
+            deliver: { _ in throw NSError(domain: "synthetic", code: 1) })
+        await notifications.refreshAuthorization()
+        let warning = try XCTUnwrap(notifications.message)
+        XCTAssertTrue(notifications.enabled)
+        XCTAssertTrue(defaults.bool(forKey: "notificationsEnabled"))
+        permission.allowed = true
+        await notifications.refreshAuthorization()
+        XCTAssertNil(notifications.message)
+        await notifications.send([try XCTUnwrap(low())], now: now)
+        let failure = try XCTUnwrap(notifications.message)
+        XCTAssertNotEqual(failure, warning)
+        permission.allowed = false
+        await notifications.refreshAuthorization()
+        XCTAssertEqual(notifications.message, warning)
+        permission.allowed = true
+        await notifications.refreshAuthorization()
+        XCTAssertEqual(notifications.message, failure)
     }
 
     @MainActor

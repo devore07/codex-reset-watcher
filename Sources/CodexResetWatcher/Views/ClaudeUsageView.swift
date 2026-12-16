@@ -174,6 +174,14 @@ struct ClaudeDetailView: View {
                     pathControl("Claude Code executable", value: $store.executablePath, directory: false)
                 }
             }
+            if store.helperUpdateAvailable {
+                HStack(spacing: CodexStyle.Spacing.rowGap) {
+                    Text("Install the Claude Code helper included with this app. Your status line and usage report stay in place.")
+                        .font(CodexStyle.Typography.body)
+                    Button("Update Helper") { Task { await store.updateHelper() } }
+                        .accessibilityLabel("Update Claude Code helper")
+                }
+            }
             HStack {
                 if store.connected {
                     Button("Refresh") { store.requestRefresh() }

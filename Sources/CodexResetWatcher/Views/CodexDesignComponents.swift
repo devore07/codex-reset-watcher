@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 struct CodexArtworkThumbnail: View {
     var compact = false
@@ -7,7 +7,8 @@ struct CodexArtworkThumbnail: View {
     var body: some View {
         Group {
             if let url = Bundle.main.url(forResource: "UsageHeader", withExtension: "png"),
-               let image = NSImage(contentsOf: url) {
+                let image = NSImage(contentsOf: url)
+            {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFill()
@@ -177,6 +178,7 @@ struct DashboardUsageRow: View {
                 Text(remaining.map { "\($0)% left" } ?? "—")
                     .font(CodexStyle.Typography.summaryMetric)
                     .monospacedDigit()
+                    .accessibilityLabel(remaining.map { "\($0)% remaining" } ?? "Remaining capacity unknown")
             }
             LimitMeterView(label: "\(title) remaining", remainingPercent: remaining, tone: tone)
                 .accessibilityHidden(true)

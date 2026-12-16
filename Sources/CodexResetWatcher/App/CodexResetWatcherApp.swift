@@ -54,6 +54,18 @@ struct CodexResetWatcherApp: App {
                     .disabled(!updates.canCheck)
             }
             CommandMenu("Codex Reset Watcher") {
+                Button("Show Dashboard") {
+                    store.select(.active)
+                    claudeStore.showingClaude = false
+                    showMainWindow()
+                }
+                .keyboardShortcut("1")
+                Button("Show Claude Subscription") {
+                    claudeStore.showingClaude = true
+                    showMainWindow()
+                }
+                .keyboardShortcut("2")
+                Divider()
                 Button("Refresh") {
                     claudeStore.requestRefresh()
                     Task {
@@ -83,14 +95,14 @@ struct CodexResetWatcherApp: App {
             .task {
                 store.start()
                 claudeStore.start()
-                claudeStore.reload()
             }
         } label: {
             WeeklyMenuBarLabel(store: store, claudeStore: claudeStore)
                 .onAppear {
-                    appDelegate.showMainWindow = { mainWindowController.show { openWindow(id: "main") } }
+                    appDelegate.showMainWindow = showMainWindow
                 }
                 .onReceive(claudeStore.$now) { now in
+                    guard notifications.enabled else { return }
                     Task { await notifications.check(codex: store, claude: claudeStore, now: now) }
                 }
         }
@@ -100,6 +112,10 @@ struct CodexResetWatcherApp: App {
             WatcherSettingsView(notifications: notifications, updates: updates)
                 .preferredColorScheme(appearanceMode.colorScheme)
         }
+    }
+
+    private func showMainWindow() {
+        mainWindowController.show { openWindow(id: "main") }
     }
 
     private func applyAppearanceMode() {

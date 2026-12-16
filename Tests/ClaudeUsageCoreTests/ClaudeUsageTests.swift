@@ -47,7 +47,7 @@ final class ClaudeUsageTests: XCTestCase {
     func testMissingInvalidAndIndependentWindows() throws {
         for bad in [
             "null", "[]", "42", #"{"used_percentage":-1}"#, #"{"used_percentage":101}"#, #"{"used_percentage":true}"#,
-            #"{"used_percentage":"50"}"#
+            #"{"used_percentage":"50"}"#,
         ] {
             let report = try decode("{\"rate_limits\":{\"five_hour\":\(bad),\"seven_day\":{\"used_percentage\":0}}}")
             XCTAssertNil(report.fiveHour?.usedPercentage)
@@ -135,6 +135,55 @@ final class ClaudeConnectionTests: XCTestCase {
         XCTAssertNil(try readSettings(configuration)["statusLine"])
         XCTAssertFalse(try XCTUnwrap(manager.connection()).enabled)
         try manager.disconnect()
+    }
+
+    func testHelperUpdatePreservesSettingsRecoveryAndUsage() throws {
+        let (manager, config, helper) = try fixture()
+        try settings(config, ["statusLine": ["type": "command", "command": "cat", "padding": 3]])
+        try manager.connect(configurationDirectory: config, bundledHelper: helper, version: "2.1.251")
+        try manager.record(statusLine: Data(#"{"rate_limits":{"seven_day":{"used_percentage":43}}}"#.utf8))
+        let preserved = [
+            config.appendingPathComponent("settings.json"), manager.directory.appendingPathComponent("connection.json"), manager.reportURL,
+        ]
+        let originals = try preserved.map { try Data(contentsOf: $0) }
+        XCTAssertFalse(try manager.helperNeedsUpdate(bundledHelper: helper))
+        let revision = Data("#!/bin/sh\nexit 1\n".utf8)
+        try revision.write(to: helper)
+        XCTAssertTrue(try manager.helperNeedsUpdate(bundledHelper: helper))
+        XCTAssertNotEqual(try Data(contentsOf: manager.helperURL), revision)
+        try manager.updateHelper(bundledHelper: helper)
+        XCTAssertEqual(try Data(contentsOf: manager.helperURL), revision)
+        XCTAssertFalse(try manager.helperNeedsUpdate(bundledHelper: helper))
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: manager.helperURL.path)[.posixPermissions] as? Int, 0o700)
+        try FileManager.default.removeItem(at: manager.helperURL)
+        XCTAssertTrue(try manager.helperNeedsUpdate(bundledHelper: helper))
+        try manager.updateHelper(bundledHelper: helper)
+        XCTAssertEqual(try Data(contentsOf: manager.helperURL), revision)
+        XCTAssertEqual(try preserved.map { try Data(contentsOf: $0) }, originals)
+        try manager.disconnect()
+        XCTAssertThrowsError(try manager.updateHelper(bundledHelper: helper))
+        XCTAssertEqual((try readSettings(config)["statusLine"] as? [String: Any])?["command"] as? String, "cat")
+    }
+
+    func testHelperUpdateRejectsLinksAndReplacedStatusLine() throws {
+        let (manager, config, helper) = try fixture()
+        try manager.connect(configurationDirectory: config, bundledHelper: helper, version: "2.1.251")
+        let original = try Data(contentsOf: manager.helperURL)
+        try Data("replacement".utf8).write(to: helper)
+        let files = FileManager.default
+        let backup = config.appendingPathComponent("untouched")
+        try files.moveItem(at: manager.helperURL, to: backup)
+        try files.createSymbolicLink(at: manager.helperURL, withDestinationURL: backup)
+        XCTAssertThrowsError(try manager.updateHelper(bundledHelper: helper))
+        XCTAssertEqual(try files.destinationOfSymbolicLink(atPath: manager.helperURL.path), backup.path)
+        try files.removeItem(at: manager.helperURL)
+        try files.moveItem(at: backup, to: manager.helperURL)
+        try files.createSymbolicLink(at: backup, withDestinationURL: helper)
+        XCTAssertThrowsError(try manager.updateHelper(bundledHelper: backup))
+        XCTAssertTrue(try manager.helperNeedsUpdate(bundledHelper: helper))
+        try settings(config, ["statusLine": ["type": "command", "command": "printf replacement"]])
+        XCTAssertThrowsError(try manager.updateHelper(bundledHelper: helper))
+        XCTAssertEqual(try Data(contentsOf: manager.helperURL), original)
     }
 
     func testPreservesCommandSettingsAndUserChangesOnDisconnect() throws {

@@ -40,6 +40,7 @@ struct AccountSidebarView: View {
                                 .truncationMode(.middle)
                         }
                         .padding(.vertical, 2)
+                        .accessibilityElement(children: .combine)
                         .tag(Selection.codex(active.selection))
                     }
                 }

@@ -1,9 +1,28 @@
+import AppKit
 import ClaudeUsageCore
 import XCTest
 
 @testable import CodexResetWatcher
 
 final class WeeklyMenuBarPresentationTests: XCTestCase {
+    @MainActor
+    func testRotationReservesTheWiderNativeMenuTitleOnlyWhileAlternating() {
+        let font = NSFont.menuBarFont(ofSize: 0)
+        func width(_ text: String) -> CGFloat { ceil((text as NSString).size(withAttributes: [.font: font]).width) }
+        for (codex, claude) in [
+            ("Codex --% | week", "Claude 100% | Saturday"),
+            ("Codex 100%* | Wednesday", "Claude --% | week"),
+            ("Codex --% | updating", "Claude 0% | Thursday"),
+        ] {
+            for (title, other) in [(codex, claude), (claude, codex)] {
+                XCTAssertEqual(WeeklyMenuBarLabel.menuTitle(title, alternatingWith: nil), title)
+                let padded = WeeklyMenuBarLabel.menuTitle(title, alternatingWith: other)
+                XCTAssertEqual(padded.trimmingCharacters(in: .whitespaces), title)
+                XCTAssertEqual(width(padded), max(width(codex), width(claude)))
+            }
+        }
+    }
+
     @MainActor
     func testAccountBlockIsAnnouncedWithoutAttributingItToTheWeeklyLimit() {
         let now = Date()

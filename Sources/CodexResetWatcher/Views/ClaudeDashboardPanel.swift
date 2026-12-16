@@ -10,7 +10,8 @@ struct ClaudeDashboardPanel: View {
                 Label("Claude", systemImage: "chart.bar")
                     .font(CodexStyle.Typography.sectionTitle)
                 Spacer()
-                Button(store.connected ? "Connection settings" : "Connect Claude") {
+                Button(store.helperUpdateAvailable ? "Review helper update" : (store.connected ? "Connection settings" : "Connect Claude"))
+                {
                     store.showingClaude = true
                 }
                 .controlSize(.small)

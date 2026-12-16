@@ -18,7 +18,9 @@ Sparkle contacts this fork's public GitHub Releases feed and GitHub's asset
 delivery service. GitHub can see normal request metadata such as the IP
 address and user agent. Checks do not include provider credentials, usage
 data or account labels. Sparkle system profiling is disabled. Update
-preferences, check times and skipped versions are stored locally.
+preferences, check times and skipped versions are stored locally. The last
+verified feed check is recorded separately from update attempts. The
+installed version's summary is bundled with the app.
 
 The app reads your existing Codex Desktop login from:
 
@@ -70,7 +72,9 @@ Claude is off until you connect it, and is read-only. There are two sources:
   reports stay in memory. Only a `desktop-enabled` marker is saved.
 - **Terminal Claude Code** uses a local status-line helper and makes no network
   request. It saves only derived usage percentages, reset times, and the previous
-  status-line setting needed to restore it.
+  status-line setting needed to restore it. The watcher compares the installed
+  helper with its bundled copy locally. Only **Update Helper** replaces it
+  on an existing connection, without rewriting the terminal settings.
 
 The app never uses a Claude reset and changes no Claude account setting.
 **Disconnect Claude** stops either source. The menu bar choice is a local preference.

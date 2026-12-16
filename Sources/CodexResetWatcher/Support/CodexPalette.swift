@@ -7,7 +7,7 @@ enum CodexPalette {
         static let darkCardBackground: UInt = 0x323234
         static let lightSecondaryText: UInt = 0x54545A
         static let darkSecondaryText: UInt = 0xD1D1D6
-        static let lightMutedText: UInt = 0x6E6E73
+        static let lightMutedText: UInt = 0x606066
         static let darkMutedText: UInt = 0xAEAEB2
         static let lightNeutralText: UInt = 0x0057C9
         static let darkNeutralText: UInt = 0x66A9FF
@@ -150,15 +150,16 @@ enum CodexPalette {
 
 extension Color {
     init(lightHex: UInt, darkHex: UInt) {
-        self.init(nsColor: NSColor(name: nil) { appearance in
-            let bestMatch = appearance.bestMatch(from: [.darkAqua, .aqua])
-            return NSColor(hex: bestMatch == .darkAqua ? darkHex : lightHex)
-        })
+        self.init(
+            nsColor: NSColor(name: nil) { appearance in
+                let bestMatch = appearance.bestMatch(from: [.darkAqua, .aqua])
+                return NSColor(hex: bestMatch == .darkAqua ? darkHex : lightHex)
+            })
     }
 }
 
-private extension NSColor {
-    convenience init(hex: UInt) {
+extension NSColor {
+    fileprivate convenience init(hex: UInt) {
         self.init(
             calibratedRed: CGFloat((hex >> 16) & 0xFF) / 255,
             green: CGFloat((hex >> 8) & 0xFF) / 255,

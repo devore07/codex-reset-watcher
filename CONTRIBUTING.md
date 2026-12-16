@@ -66,7 +66,9 @@ open "dist/Codex Reset Watcher.app"
 
 The tag workflow stages a **draft**. Only publish from
 `devore07/codex-reset-watcher`. Use a higher three-part version for each
-release. The build script uses it for both bundle version fields. The updater
+release. Update `RELEASE_SUMMARY` alongside `VERSION` in `script/build_and_run.sh`
+for the offline What's New popover. The build script uses the version for
+both bundle version fields. The updater
 fetches `appcast.xml` from the release marked latest.
 
 1. Review the tag commit and its CI results. On a trusted Mac, run

@@ -22,11 +22,8 @@ struct ContentView: View {
                         cachedAccountCount: store.cachedSnapshots.count,
                         appearanceModeRawValue: $appearanceModeRawValue,
                         onRefresh: {
-                            claudeStore.reload()
-                            Task {
-                                claudeStore.requestRefresh()
-                                await store.refresh()
-                            }
+                            claudeStore.requestRefresh()
+                            Task { await store.refresh() }
                         },
                         onForget: { id in
                             store.forgetSnapshot(id: id)

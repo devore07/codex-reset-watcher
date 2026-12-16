@@ -137,6 +137,7 @@ private struct CodexButtonStyleModifier: ViewModifier {
 }
 
 private struct CodexPanelModifier: ViewModifier {
+    @Environment(\.colorSchemeContrast) private var contrast
     let background: Color
     let border: Color
     let shadow: Bool
@@ -145,7 +146,7 @@ private struct CodexPanelModifier: ViewModifier {
         content
             .background(background, in: shape)
             .overlay {
-                shape.stroke(border)
+                shape.stroke(contrast == .increased ? CodexPalette.secondaryText : border)
             }
             .shadow(color: .black.opacity(shadow ? 0.06 : 0), radius: shadow ? 8 : 0, y: shadow ? 1 : 0)
     }
@@ -156,6 +157,7 @@ private struct CodexPanelModifier: ViewModifier {
 }
 
 private struct CodexRowModifier: ViewModifier {
+    @Environment(\.colorSchemeContrast) private var contrast
     let isSelected: Bool
     let background: Color?
     let border: Color?
@@ -176,7 +178,7 @@ private struct CodexRowModifier: ViewModifier {
             .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .leading)
             .background(resolvedBackground, in: shape)
             .overlay {
-                shape.stroke(resolvedBorder)
+                shape.stroke(contrast == .increased ? CodexPalette.secondaryText : resolvedBorder)
             }
     }
 
