@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-10-04
+Last updated: 2026-12-16
 
 ## Summary
 
@@ -17,22 +17,26 @@ See this repository's own GitHub page.
 Release target (verify publication on GitHub):
 
 ```text
-v0.11.0
+v0.11.5
 ```
 
 Latest tracked release state:
 
 ```text
-v0.11.0: saved Dock visibility setting
+v0.11.4: Claude limit resets and advice, provider selection
 ```
 
 Latest local release branch:
 
 ```text
-codex/dock-icon-setting
+codex/reliability-and-menu-fit
 ```
 
-v0.11.0 adds **Settings → General → Show Dock icon**, default on. Turning it off
+The v0.11.5 candidate aligns blocked and stale states, reset counts, alerts and
+retry timing across the menu and Dashboard. It adds short-screen menu layouts
+and an opt-in local notarization path. See the changelog for details.
+
+v0.11.0 added **Settings → General → Show Dock icon**, default on. Turning it off
 uses the native accessory activation policy while retaining the menu bar and
 its Open, Settings and Quit controls. The choice applies immediately and is
 restored at launch. Closing a desktop window keeps the watcher running.
@@ -322,7 +326,7 @@ unless the user explicitly asks.
 
 - Consider moving from direct internal `/wham` calls toward Codex app-server
   account usage/rate-limit APIs if those become stable enough for this use.
-- Add notarized release packaging if public adoption grows.
+- Verify a Developer ID package from a clean download before announcing notarized builds.
 - Add a small in-app version/about view.
 - Add a clearer error state when Codex auth exists but the internal endpoint
   shape changes.

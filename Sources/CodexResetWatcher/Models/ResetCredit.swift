@@ -6,6 +6,7 @@ struct ResetCreditsResponse: Decodable, Sendable, CodexSemanticallyValidResponse
     let credits: [ResetCredit]
     let availableCount: Int
     let hasRecognizedPayload: Bool
+    let hasConflictingDetails: Bool
 
     private enum CodingKeys: String, CodingKey {
         case credits
@@ -14,14 +15,21 @@ struct ResetCreditsResponse: Decodable, Sendable, CodexSemanticallyValidResponse
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        hasRecognizedPayload = container.contains(.credits) || container.contains(.availableCount)
-        credits = (try container.decodeIfPresent([FailableDecodable<ResetCredit>].self, forKey: .credits) ?? [])
-            .compactMap(\.value)
-        let decodedCount = normalizedResetCreditCount(
-            container.decodeFlexibleIntIfPresent(forKey: .availableCount)
-        )
-        availableCount = decodedCount
-            ?? min(credits.filter(\.isAvailable).count, Self.maximumDisplayCount)
+        let rows = try? container.decode([FailableDecodable<ResetCredit>].self, forKey: .credits)
+        let decoded = rows?.compactMap(\.value) ?? []
+        let available = decoded.filter(\.isAvailable).count
+        let reportedCount = container.decodeFlexibleIntIfPresent(forKey: .availableCount).flatMap { $0 >= 0 ? $0 : nil }
+        // Only an actual empty list or entirely understood inactive rows can imply zero.
+        let knownEmpty =
+            rows?.count == decoded.count
+            && decoded.allSatisfy {
+                ["redeemed", "expired", "used"].contains($0.status.lowercased())
+            }
+        hasRecognizedPayload = reportedCount != nil || available > 0 || knownEmpty
+        // Compare actual counts before applying the presentation cap.
+        hasConflictingDetails = reportedCount.map { available > $0 } ?? false
+        availableCount = min(reportedCount ?? available, Self.maximumDisplayCount)
+        credits = hasConflictingDetails ? decoded.filter { !$0.isAvailable } : decoded
     }
 }
 

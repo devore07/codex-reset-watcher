@@ -15,8 +15,8 @@ struct CreditRowView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(ordinal.map { "Reset \($0) expires" } ?? "Reset expires")
-                    .font(CodexStyle.Typography.caption)
-                    .foregroundStyle(CodexPalette.secondaryText)
+                    .font(ordinal == 1 ? CodexStyle.Typography.bodyStrong : CodexStyle.Typography.caption)
+                    .foregroundStyle(ordinal == 1 ? CodexPalette.primaryText : CodexPalette.secondaryText)
                     .lineLimit(1)
 
                 Text(credit.title ?? "Codex reset credit")
@@ -24,7 +24,7 @@ struct CreditRowView: View {
                     .foregroundStyle(CodexPalette.secondaryText)
                     .lineLimit(1)
 
-                if let status = urgency.visibleExpiryStatus {
+                if credit.expiresAt != nil, let status = urgency.visibleExpiryStatus {
                     Text(status)
                         .font(CodexStyle.Typography.caption)
                         .foregroundStyle(tone.foreground)
@@ -35,8 +35,8 @@ struct CreditRowView: View {
             .frame(minWidth: 132, maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
 
-            Text(DateFormatting.weekdayCompact(credit.expiresAt))
-                .font(.system(size: 17, weight: .bold))
+            Text(credit.expiresAt.map { DateFormatting.weekdayCompact($0) } ?? "Expiry unavailable")
+                .font(CodexStyle.Typography.bodyStrong)
                 .foregroundStyle(CodexPalette.primaryText)
                 .monospacedDigit()
                 .multilineTextAlignment(.trailing)

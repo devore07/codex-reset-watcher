@@ -53,6 +53,34 @@ final class ClaudeUsageStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testTerminalAlertsAndMenuAgeTogetherAtFiveMinutes() async throws {
+        let (manager, config, helper) = try fixture()
+        try manager.connect(configurationDirectory: config, bundledHelper: helper, version: "2.1.251")
+        let received = Date(timeIntervalSince1970: 1_800_000_000)
+        try manager.record(statusLine: Data(#"{"rate_limits":{"seven_day":{"used_percentage":88}}}"#.utf8), now: received)
+        let claude = ClaudeUsageStore(manager: manager)
+        let codex = ResetCreditsStore(
+            client: CodexAPIClient(codexHome: config.appendingPathComponent("missing-codex")),
+            snapshotPersistence: AccountSnapshotPersistence(fileURL: config.appendingPathComponent("snapshots.json"), salt: "test"))
+        let suite = "claude-notifications-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "notificationsEnabled")
+        var delivered = 0
+        let notifications = UsageNotifications(defaults: defaults, authorized: { true }, deliver: { _ in delivered += 1 })
+        // Exercise the stale cases first so deduplication cannot mask an incorrect alert.
+        for age in [300.0, 330, 359, 360, 299] {
+            let now = received.addingTimeInterval(age)
+            claude.reload(at: now)
+            let title = WeeklyMenuBarPresentation.claude(report: claude.report, hasError: false, now: now).title
+            XCTAssertEqual(title.contains("*"), age >= 300)
+            XCTAssertEqual(claude.statusTitle == "Last reported", age >= 300)
+            await notifications.check(codex: codex, claude: claude, now: now)
+            XCTAssertEqual(delivered, age >= 300 ? 0 : 1)
+        }
+    }
+
+    @MainActor
     func testIncomingMissingWindowDoesNotReusePriorWindowAndCodexIsIndependent() async throws {
         let (manager, config, helper) = try fixture()
         try manager.connect(configurationDirectory: config, bundledHelper: helper, version: "2.1.251")

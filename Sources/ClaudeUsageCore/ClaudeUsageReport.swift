@@ -53,10 +53,11 @@ public struct ClaudeUsageReport: Codable, Equatable, Sendable {
     public let fableWeekly: [ClaudeFableWindow]
     /// Known only from the memory-only Desktop report, so it is not persisted.
     public let noFiveHourLimit: Bool
+    private let isDesktop: Bool
 
     public init(
         receivedAt: Date, fiveHour: ClaudeUsageWindow?, sevenDay: ClaudeUsageWindow?, waitingForUsage: Bool = false,
-        fableWeekly: [ClaudeFableWindow] = [], noFiveHourLimit: Bool = false
+        fableWeekly: [ClaudeFableWindow] = [], noFiveHourLimit: Bool = false, isDesktop: Bool = false
     ) {
         version = 1
         self.receivedAt = receivedAt.timeIntervalSince1970
@@ -65,6 +66,7 @@ public struct ClaudeUsageReport: Codable, Equatable, Sendable {
         self.waitingForUsage = waitingForUsage
         self.fableWeekly = fableWeekly
         self.noFiveHourLimit = noFiveHourLimit
+        self.isDesktop = isDesktop
     }
 
     private enum CodingKeys: String, CodingKey { case version, receivedAt, fiveHour, sevenDay, waitingForUsage, fableWeekly }
@@ -78,6 +80,7 @@ public struct ClaudeUsageReport: Codable, Equatable, Sendable {
         waitingForUsage = try values.decodeIfPresent(Bool.self, forKey: .waitingForUsage) ?? false
         fableWeekly = (try? values.decode([ClaudeFableWindow].self, forKey: .fableWeekly)) ?? []
         noFiveHourLimit = false
+        isDesktop = false
     }
 
     public var receiptDate: Date { Date(timeIntervalSince1970: receivedAt) }
@@ -87,7 +90,10 @@ public struct ClaudeUsageReport: Codable, Equatable, Sendable {
     public var isPartial: Bool {
         (!noFiveHourLimit && fiveHour?.usedPercentage == nil) || sevenDay?.usedPercentage == nil || fableWeekly.contains { $0.window.usedPercentage == nil }
     }
-    public func isOld(at now: Date) -> Bool { now.timeIntervalSince1970 >= receivedAt + 300 }
+    public func isOld(at now: Date) -> Bool {
+        // Allow one minute for the scheduled five-minute Desktop poll to finish.
+        now.timeIntervalSince1970 >= receivedAt + (isDesktop ? 360 : 300)
+    }
 
     public static func decode(_ data: Data, now: Date = Date()) throws -> Self {
         let report = try JSONDecoder().decode(Self.self, from: data)

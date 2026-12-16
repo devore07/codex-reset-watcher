@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## v0.11.5
+
+- Show account-wide Codex blocks next to usage. Mark old readings and hide
+  percentages after a reset across the menu, dashboard and advice.
+- Treat missing counts as unknown, suppress conflicting expiry dates and
+  accept fractional usage without overstating the remaining capacity.
+- Honor Codex retry times per endpoint. A rate-limited Claude reset check
+  pauses requests while preserving the successful usage reading.
+- Align dashboard meters and improve contrast. Keep menu controls reachable
+  on short screens and open the correct dashboard from reset links.
+- Align alerts and advice with each source's freshness indicator. Show
+  Claude reset checks separately from usage updates.
+- Package without quitting running watchers. Add optional local Developer ID
+  signing, notarization and verification of the extracted ZIP.
 
 - Background Claude checks no longer open a Keychain prompt, for example at the
   first launch after an update. Claude shows **Reconnect Desktop** instead, and

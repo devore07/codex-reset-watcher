@@ -63,19 +63,26 @@ struct AccountDetailState: Identifiable {
     let refreshActionTitle: String
     var usageCapturedAt: Date? = nil
     var usageHasError: Bool = false
+    var isBlocked: Bool = false
+
+    func isUsageOld(at now: Date) -> Bool {
+        !isCached && UsageFreshness.isOld(capturedAt: usageCapturedAt, hasError: usageHasError, now: now)
+    }
 
     var id: String {
         selection.id
     }
 
     var totalResetCount: Int {
-        max(credits.count, resetCountState.count ?? 0)
+        resetCountState.count ?? min(credits.count, ResetCreditsResponse.maximumDisplayCount)
     }
 
     /// One row per banked reset; `credit` is nil when Codex reports more resets than expiry dates.
     func resetRows(limit: Int = .max) -> [ResetRow] {
-        (0..<min(limit, totalResetCount)).map { index in
-            ResetRow(ordinal: index + 1, credit: index < credits.count ? credits[index] : nil)
+        // Older snapshots can contain more sorted dates than the display cap.
+        let detailCount = min(credits.count, ResetCreditsResponse.maximumDisplayCount)
+        return (0..<min(limit, totalResetCount)).map { index in
+            ResetRow(ordinal: index + 1, credit: detailCount <= totalResetCount && index < detailCount ? credits[index] : nil)
         }
     }
 }

@@ -130,6 +130,21 @@ struct CodexAPIClient: Sendable {
         return decoded
     }
 
+    static func retryDate(after header: String?, now: Date) -> Date {
+        let value = header?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        // A malformed server response must not disable the watcher indefinitely.
+        let latest = now.addingTimeInterval(86_400)
+        if let seconds = UInt(value) {
+            return min(latest, now.addingTimeInterval(TimeInterval(seconds)))
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+        // Without a usable Retry-After, wait one normal polling interval.
+        return min(latest, formatter.date(from: value) ?? now.addingTimeInterval(300))
+    }
+
     static func isTrustedEndpoint(_ endpoint: URL) -> Bool {
         guard endpoint.scheme?.lowercased() == "https",
               endpoint.host?.lowercased() == "chatgpt.com",

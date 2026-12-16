@@ -43,7 +43,7 @@ final class UsageNudgeTests: XCTestCase {
     }
 
     @MainActor
-    func testZeroFiveHourResetDoesNotSayInNow() {
+    func testPassedFiveHourResetWaitsForCurrentUsage() {
         let nudge = UsageNudge.make(
             windows: [
                 window(kind: .fiveHour, remaining: 8, resetAfterSeconds: 0),
@@ -52,8 +52,8 @@ final class UsageNudgeTests: XCTestCase {
             resetCount: 1
         )
 
-        XCTAssertEqual(nudge.tier, .waitFiveHour)
-        XCTAssertEqual(nudge.detail, "5h resets now")
+        XCTAssertEqual(nudge.tier, .unavailable)
+        XCTAssertEqual(nudge.detail, "Reset time has passed")
     }
 
     @MainActor

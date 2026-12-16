@@ -14,7 +14,7 @@ final class ClaudeUsageStore: ObservableObject {
         didSet {
             if report == nil {
                 limitResets = nil
-                lastResetsCheck = nil
+                lastResetsAttempt = nil
             }
         }
     }
@@ -35,8 +35,10 @@ final class ClaudeUsageStore: ObservableObject {
     var desktopClient = ClaudeDesktopClient()
     private var desktopFingerprint: Data?
     private var lastDesktopAttempt: Date?
-    private var lastResetsCheck: Date?
+    private var lastResetsAttempt: Date?
     private var retryAfter: Date?
+    private static let rateLimitDelay: TimeInterval = 15 * 60
+    private let desktopNow: () -> Date
     private var desktopGeneration = UUID()
     private var desktopEnabledURL: URL { manager.directory.appendingPathComponent("desktop-enabled") }
     var sourceLabel: String { desktopEnabled ? "Claude Desktop" : "Claude Code terminal" }
@@ -49,8 +51,9 @@ final class ClaudeUsageStore: ObservableObject {
     private var observation: ClaudeDirectoryObservation?
     private var clockTask: Task<Void, Never>?
 
-    init(manager: ClaudeConnectionManager = ClaudeConnectionManager()) {
+    init(manager: ClaudeConnectionManager = ClaudeConnectionManager(), desktopNow: @escaping () -> Date = Date.init) {
         self.manager = manager
+        self.desktopNow = desktopNow
         let home = FileManager.default.homeDirectoryForCurrentUser
         configurationPath =
             (try? manager.connection()?.configurationPath).map {
@@ -92,12 +95,19 @@ final class ClaudeUsageStore: ObservableObject {
         availableLimitResets == nil ? "Count unavailable" : "\(limitResetCount) available"
     }
 
+    var limitResetCheckedLabel: String? {
+        guard showsLimitResets, let lastResetsAttempt else { return nil }
+        if limitResets != nil { return "Resets checked \(DateFormatting.timeOnly(lastResetsAttempt))" }
+        if let retryAfter, retryAfter > now { return "Checks paused until \(DateFormatting.timeOnly(retryAfter))" }
+        return "Reset check failed"
+    }
+
     /// Advice needs reset information, so only the Desktop source offers it.
     var nudge: UsageNudge? {
         guard showsLimitResets, let report else { return nil }
         return .claude(
             report: report, resets: availableLimitResets,
-            isCurrent: !UsageFreshness.isOld(capturedAt: report.receiptDate, hasError: errorMessage != nil, now: now), now: now)
+            isCurrent: errorMessage == nil && !report.isOld(at: now), now: now)
     }
 
     /// The same card model as Codex resets, so both providers share rows and expiry urgency.
@@ -189,10 +199,11 @@ final class ClaudeUsageStore: ObservableObject {
 
     func refreshDesktop(force: Bool = false, connecting: Bool = false) async {
         guard !isRefreshingDesktop, desktopEnabled || connecting else { return }
-        if let retryAfter, retryAfter > Date() { return }
-        if !force, let lastDesktopAttempt, Date().timeIntervalSince(lastDesktopAttempt) < 300 { return }
+        let started = desktopNow()
+        if let retryAfter, retryAfter > started { return }
+        if !force, let lastDesktopAttempt, started.timeIntervalSince(lastDesktopAttempt) < 300 { return }
         isRefreshingDesktop = true
-        lastDesktopAttempt = Date()
+        lastDesktopAttempt = started
         let generation = desktopGeneration
         let client = desktopClient
         defer { isRefreshingDesktop = false }
@@ -202,7 +213,7 @@ final class ClaudeUsageStore: ObservableObject {
             if auth.fingerprint != desktopFingerprint { report = nil }
             desktopFingerprint = auth.fingerprint
             // Resets change rarely, so check them every 30 minutes rather than on each usage poll.
-            let includeResets = lastResetsCheck.map { Date().timeIntervalSince($0) >= 1800 } ?? true
+            let includeResets = lastResetsAttempt.map { started.timeIntervalSince($0) >= 1800 } ?? true
             let incoming = try await Task.detached { try await client.fetch(session: auth, includeResets: includeResets) }.value
             guard generation == desktopGeneration else { return }
             if connecting {
@@ -218,18 +229,18 @@ final class ClaudeUsageStore: ObservableObject {
                 setupMessage = "Connected to Claude Desktop. Usage checks run every five minutes."
             }
             report = incoming.report
+            now = desktopNow()
             if includeResets {
                 limitResets = incoming.resets
-                lastResetsCheck = Date()
+                lastResetsAttempt = now
             }
             connected = true
             configurationChanged = false
             errorMessage = nil
-            retryAfter = nil
-            now = Date()
+            retryAfter = incoming.resetsRateLimited ? now.addingTimeInterval(Self.rateLimitDelay) : nil
         } catch {
             guard generation == desktopGeneration else { return }
-            let message =
+            var message =
                 (error as? ClaudeDesktopError)?.localizedDescription
                 ?? (error as? ClaudeConnectionError)?.localizedDescription
                 ?? "Could not check Claude usage. Check your connection and try again."
@@ -238,7 +249,10 @@ final class ClaudeUsageStore: ObservableObject {
                 case .loginUnavailable, .loginRejected, .keychainAccess, .cookieFormat, .accountChanged:
                     report = nil
                     desktopFingerprint = nil
-                case .rateLimited: retryAfter = Date().addingTimeInterval(900)
+                case .rateLimited:
+                    let deadline = desktopNow().addingTimeInterval(Self.rateLimitDelay)
+                    retryAfter = deadline
+                    message = "Claude limited usage checks. Try again after \(DateFormatting.timeOnly(deadline))."
                 default: break
                 }
             }

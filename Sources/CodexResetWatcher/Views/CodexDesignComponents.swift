@@ -159,6 +159,43 @@ struct LimitMeterView: View {
     }
 }
 
+/// Shared by both providers so a percentage always describes remaining capacity.
+struct DashboardUsageRow: View {
+    let title: String
+    let remaining: Int?
+    let reset: Date?
+    var seconds: Int? = nil
+    let now: Date
+    var status: String? = nil
+    let tone: CodexTone
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: CodexStyle.Spacing.tight) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(CodexStyle.Typography.cardTitle)
+                Spacer()
+                Text(remaining.map { "\($0)% left" } ?? "—")
+                    .font(CodexStyle.Typography.summaryMetric)
+                    .monospacedDigit()
+            }
+            LimitMeterView(label: "\(title) remaining", remainingPercent: remaining, tone: tone)
+                .accessibilityHidden(true)
+            HStack {
+                Text(status ?? DateFormatting.usageReset(reset, seconds: seconds, now: now))
+                if let reset {
+                    Spacer()
+                    Text(DateFormatting.weekdayCompact(reset)).monospacedDigit()
+                }
+            }
+            .font(CodexStyle.Typography.caption)
+            .foregroundStyle(CodexPalette.secondaryText)
+        }
+        .padding(CodexStyle.Spacing.densePanel)
+        .codexPanel(shadow: false)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct CodexSummaryMetricCard: View {
     let title: String
     let value: String

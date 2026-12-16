@@ -30,7 +30,7 @@ struct CodexUsageResponse: Decodable, Sendable, CodexSemanticallyValidResponse {
         planType = try? container.decode(String.self, forKey: .planType)
         rateLimit = try? container.decode(CodexRateLimit.self, forKey: .rateLimit)
         rateLimitResetCredits = try? container.decode(ResetCreditCount.self, forKey: .rateLimitResetCredits)
-        hasRecognizedPayload = rateLimit != nil || rateLimitResetCredits?.availableCount != nil
+        hasRecognizedPayload = rateLimit?.hasRecognizedPayload == true || rateLimitResetCredits?.availableCount != nil
     }
 }
 
@@ -39,6 +39,16 @@ struct CodexRateLimit: Decodable, Sendable {
     let limitReached: Bool?
     let primaryWindow: UsageLimitWindow?
     let secondaryWindow: UsageLimitWindow?
+
+    var isBlocked: Bool { allowed == false || limitReached == true }
+
+    var hasRecognizedPayload: Bool {
+        isBlocked
+            || [primaryWindow, secondaryWindow].compactMap { $0 }.contains { window in
+                window.usedPercent != nil || window.limitWindowSeconds != nil
+                    || window.resetAfterSeconds != nil || window.resetDate != nil
+            }
+    }
 
     private enum CodingKeys: String, CodingKey {
         case allowed
@@ -87,7 +97,11 @@ struct UsageLimitWindow: Decodable, Sendable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        usedPercent = Self.clampedPercent(container.decodeFlexibleIntIfPresent(forKey: .usedPercent))
+        // Round fractional usage up so the displayed remaining capacity never overstates it.
+        let used =
+            container.decodeFlexibleIntIfPresent(forKey: .usedPercent)
+            ?? container.decodeFlexibleDoubleIfPresent(forKey: .usedPercent).flatMap { Int(exactly: $0.rounded(.up)) }
+        usedPercent = Self.clampedPercent(used)
         limitWindowSeconds = Self.positiveDuration(container.decodeFlexibleIntIfPresent(forKey: .limitWindowSeconds))
         resetAfterSeconds = Self.nonnegativeDuration(container.decodeFlexibleIntIfPresent(forKey: .resetAfterSeconds))
         resetAt = container.decodeFlexibleDoubleIfPresent(forKey: .resetAt)

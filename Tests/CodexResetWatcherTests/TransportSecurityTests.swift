@@ -58,5 +58,5 @@ final class TransportSecurityTests: XCTestCase {
         return client
     }
 
-    private static let usageResponse = #"{"plan_type":"pro","rate_limit":{}}"#.data(using: .utf8)!
+    private static let usageResponse = #"{"plan_type":"pro","rate_limit":{"primary_window":{"used_percent":25}}}"#.data(using: .utf8)!
 }

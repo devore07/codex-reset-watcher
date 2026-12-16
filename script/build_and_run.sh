@@ -5,7 +5,7 @@ MODE="${1:-run}"
 PRODUCT_NAME="CodexResetWatcher"
 APP_NAME="Codex Reset Watcher"
 BUNDLE_ID="com.jordanedai.codex-reset-watcher"
-VERSION="0.11.4"
+VERSION="0.11.5"
 BUILD_NUMBER="1"
 MIN_SYSTEM_VERSION="14.0"
 CONFIGURATION="${CONFIGURATION:-debug}"
@@ -24,7 +24,23 @@ INFO_PLIST="$APP_CONTENTS/Info.plist"
 APP_ICON="$ROOT_DIR/Assets/AppIcon.icns"
 HEADER_ARTWORK="$ROOT_DIR/Assets/UsageHeader.png"
 
-pkill -x "$PRODUCT_NAME" >/dev/null 2>&1 || true
+# A separately installed watcher may already be running. Only relaunch this build.
+local_app_pids() {
+  local pid
+  while read -r pid; do
+    if [[ "$(/bin/ps -p "$pid" -o comm=)" == "$APP_BINARY" ]]; then
+      echo "$pid"
+    fi
+  done < <(/usr/bin/pgrep -x "$PRODUCT_NAME" || true)
+}
+
+case "$MODE" in
+  run|--debug|debug|--logs|logs|--telemetry|telemetry|--verify|verify)
+    while read -r pid; do kill "$pid"; done < <(local_app_pids)
+    ;;
+  --package|package) ;;
+  *) echo "usage: $0 [run|--debug|--logs|--telemetry|--verify|--package]" >&2; exit 2 ;;
+esac
 
 if [[ "$CONFIGURATION" == "release" ]]; then
   RELEASE_BUILD_ARGS=(
@@ -134,13 +150,9 @@ case "$MODE" in
   --verify|verify)
     open_app
     sleep 2
-    pgrep -x "$PRODUCT_NAME" >/dev/null
+    test -n "$(local_app_pids)"
     ;;
   --package|package)
     echo "$APP_BUNDLE"
-    ;;
-  *)
-    echo "usage: $0 [run|--debug|--logs|--telemetry|--verify|--package]" >&2
-    exit 2
     ;;
 esac

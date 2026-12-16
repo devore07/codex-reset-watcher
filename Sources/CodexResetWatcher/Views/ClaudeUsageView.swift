@@ -5,38 +5,61 @@ struct ClaudeUsageRows: View {
     @ObservedObject var store: ClaudeUsageStore
     var openDetails: (() -> Void)?
     var heading = "Claude"
+    var dashboard = false
+    var summarizeFable = false
+
+    private var old: Bool {
+        store.errorMessage != nil || store.configurationChanged || store.report?.isOld(at: store.now) == true
+    }
+
+    private var dashboardDetail: String {
+        guard let report = store.report else { return store.statusTitle }
+        let source = store.desktopEnabled ? "Desktop" : "Terminal"
+        let status = old ? "Old · " : (report.isPartial ? "Partial · " : "")
+        return "\(source) · \(status)\(DateFormatting.weekdayCompact(report.receiptDate))"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: CodexStyle.Spacing.tight) {
-            HStack {
-                Text(heading)
-                    .font(CodexStyle.Typography.menuRowTitle)
-                Spacer()
-                Text(store.statusTitle)
-                    .font(CodexStyle.Typography.menuRowMeta)
-                    .foregroundStyle(CodexPalette.secondaryText)
+            if dashboard {
+                CodexSectionHeader(title: heading, detail: dashboardDetail)
+            } else {
+                HStack {
+                    Text(heading)
+                        .font(CodexStyle.Typography.menuRowTitle)
+                    Spacer()
+                    Text(store.statusTitle)
+                        .font(CodexStyle.Typography.menuRowMeta)
+                        .foregroundStyle(CodexPalette.secondaryText)
+                }
             }
             if let report = store.report {
                 if !report.noFiveHourLimit {
                     windowRow("5-hour limit", window: report.fiveHour, symbol: "clock")
                 }
                 windowRow("Weekly limit", window: report.sevenDay, symbol: "calendar")
-                ForEach(report.fableWeekly) { fable in
-                    windowRow("\(fable.model.rawValue) weekly", window: fable.window, symbol: "sparkles")
+                let count = report.fableWeekly.count
+                let showInDetails = openDetails != nil && (count > 1 || (summarizeFable && !report.noFiveHourLimit))
+                if !showInDetails {
+                    ForEach(report.fableWeekly) { fable in
+                        windowRow("\(fable.model.rawValue) weekly", window: fable.window, symbol: "sparkles")
+                    }
+                    if report.fableWeekly.isEmpty {
+                        windowRow(
+                            "Fable weekly", window: nil, symbol: "sparkles",
+                            missingLabel: store.desktopEnabled ? "Not reported by Claude" : "Not supplied by CLI feed")
+                    }
                 }
-                if report.fableWeekly.isEmpty {
-                    windowRow(
-                        "Fable weekly", window: nil, symbol: "sparkles",
-                        missingLabel: store.desktopEnabled ? "Not reported by Claude" : "Not supplied by CLI feed")
-                }
-                if let receipt = store.receiptLabel {
+                if !dashboard, let receipt = store.receiptLabel {
                     HStack {
                         Text(receipt)
                             .font(CodexStyle.Typography.menuRowMeta)
                             .foregroundStyle(CodexPalette.secondaryText)
                         if let openDetails {
                             Spacer()
-                            Button("Details", action: openDetails).font(CodexStyle.Typography.menuRowMeta)
+                            let title = count > 1 ? "View all \(count) Fable limits" : "Fable details"
+                            Button(showInDetails ? title : "Details", action: openDetails)
+                                .font(CodexStyle.Typography.menuRowMeta)
                         }
                     }
                 }
@@ -50,31 +73,37 @@ struct ClaudeUsageRows: View {
         }
     }
 
+    @ViewBuilder
     private func windowRow(_ title: String, window: ClaudeUsageWindow?, symbol: String, missingLabel: String? = nil) -> some View {
         let expired = window?.hasExpired(at: store.now) == true
         let remaining = expired ? nil : window?.remainingPercentage.map { Int($0.rounded(.down)) }
-        let tone: CodexTone =
-            store.errorMessage != nil || store.report?.isOld(at: store.now) == true
-            ? .muted : .usage(remainingPercent: remaining)
-        return HStack(spacing: CodexStyle.Spacing.rowGap) {
-            CodexIconBadge(systemName: symbol, tone: tone, size: CodexStyle.Size.smallIconBadge, symbolSize: CodexStyle.Icon.menu)
-                .frame(width: CodexStyle.Size.menuIconColumn)
-            VStack(alignment: .leading, spacing: CodexStyle.Spacing.tight) {
-                Text(title).font(CodexStyle.Typography.menuRowTitle)
-                Text(expired ? "Awaiting updated usage" : (window == nil ? missingLabel : nil) ?? resetLabel(window))
-                    .font(CodexStyle.Typography.menuRowMeta)
-                    .foregroundStyle(CodexPalette.secondaryText)
-                LimitMeterView(
-                    label: "Claude \(title) remaining", remainingPercent: remaining, tone: tone, height: CodexStyle.Meter.menuHeight)
+        let tone: CodexTone = old ? .muted : .usage(remainingPercent: remaining)
+        let status = expired ? "Awaiting updated usage" : (remaining == nil ? missingLabel ?? "Not reported" : nil)
+        if dashboard {
+            DashboardUsageRow(
+                title: title, remaining: remaining, reset: expired ? nil : window?.resetDate,
+                now: store.now, status: status, tone: tone)
+        } else {
+            HStack(spacing: CodexStyle.Spacing.rowGap) {
+                CodexIconBadge(systemName: symbol, tone: tone, size: CodexStyle.Size.smallIconBadge, symbolSize: CodexStyle.Icon.menu)
+                    .frame(width: CodexStyle.Size.menuIconColumn)
+                VStack(alignment: .leading, spacing: CodexStyle.Spacing.tight) {
+                    Text(title).font(CodexStyle.Typography.menuRowTitle)
+                    Text(status ?? resetLabel(window))
+                        .font(CodexStyle.Typography.menuRowMeta)
+                        .foregroundStyle(CodexPalette.secondaryText)
+                    LimitMeterView(
+                        label: "Claude \(title) remaining", remainingPercent: remaining, tone: tone, height: CodexStyle.Meter.menuHeight)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(remaining.map { "\($0)% left" } ?? "--")
+                    .font(CodexStyle.Typography.menuMetric)
+                    .monospacedDigit()
+                    .frame(width: CodexStyle.Size.menuMetricColumn, alignment: .trailing)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Text(remaining.map { "\($0)% left" } ?? "--")
-                .font(CodexStyle.Typography.menuMetric)
-                .monospacedDigit()
-                .frame(width: CodexStyle.Size.menuMetricColumn, alignment: .trailing)
+            .codexRow(minHeight: CodexStyle.Row.tall)
+            .accessibilityElement(children: .combine)
         }
-        .codexRow(minHeight: CodexStyle.Row.tall)
-        .accessibilityElement(children: .combine)
     }
 
     private func resetLabel(_ window: ClaudeUsageWindow?) -> String {

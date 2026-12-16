@@ -19,7 +19,8 @@ It reads your existing local Codex Desktop login from `~/.codex/auth.json`, call
 - an asterisk after either provider’s percentage marks an old or failed reading; hover for
   the exact reset and receipt time. Passed resets show `--% | updating`.
   Without a Claude connection, the menu bar stays on Codex.
-- a natural-height menu dropdown with no forced full-screen viewport
+- a natural-height dropdown that shows the earliest expirations first. Use
+  **Show all** for additional resets and **View all** for multiple Fable limits.
 - Light, Dark, and Auto appearance modes shared by the menu dropdown and main
   window
 - a subtly translucent window base and native Liquid Glass buttons on macOS 26
@@ -61,10 +62,18 @@ cover known Codex 5-hour/weekly and Claude overall windows, including the first
 fresh reading already below the threshold. They exclude cached snapshots,
 failed/old readings, passed resets, generic windows and model-specific limits.
 
-Readings become old after five minutes, or immediately after a usage check fails.
+Terminal Claude readings become old after five minutes. Codex and Claude
+Desktop allow one extra minute for the next five-minute poll to finish.
+A failed usage check marks the previous reading old immediately.
 Reset-credit failures do not mark a successful usage reading as failed. Compact
 mode shows each provider's actual usage receipt time, not the time of a failed
 check. Missing reset timing stays unavailable; passed resets never imply 100%.
+
+Codex pauses a rate-limited endpoint for the server's retry interval (up to
+24 hours, with a five-minute fallback). The other endpoint can still refresh.
+If the count and expiry dates disagree, the watcher keeps the reported count
+and hides conflicting dates. A passed expiry makes the live count uncertain
+until the next successful check.
 
 Warnings are deduplicated across refreshes and app restarts: once per usage
 window/reset time, or once per 24 hours if reset timing is missing. Expiry
@@ -107,8 +116,9 @@ login, encryption, or endpoint changes may stop the connection from working.
 
 Checks run every five minutes and on **Refresh**, including when you use only
 Claude desktop or web. The desktop app must have an existing saved login; it
-need not supply terminal activity. HTTP 429 pauses all usage checks, including
-manual refresh, for 15 minutes. No messages are sent, no credits are redeemed,
+need not supply terminal activity. HTTP 429 on usage or resets pauses Claude
+checks, including manual refresh, for 15 minutes. The reset section shows
+its own check time or failure, independent of usage. No messages are sent, no credits are redeemed,
 and no account settings are changed. API billing and other model-specific allowances
 are excluded. Only one currently selected Claude subscription is shown.
 
@@ -209,12 +219,14 @@ commands continue to run under the user's original configuration.
 ## Install
 
 1. Download the versioned zip asset from the latest GitHub release, for example
-   `Codex.Reset.Watcher.v0.10.0.zip`.
+   `Codex.Reset.Watcher.v0.11.4.zip`.
 2. Unzip it.
 3. Drag `Codex Reset Watcher.app` into `/Applications`.
 4. Open it.
 
-If macOS warns that the app is from an unidentified developer, right-click the app and choose **Open**. Public distribution should use a Developer ID signed and notarized build.
+The default GitHub build uses an ad-hoc signature. Gatekeeper may block a
+download. If you need a notarized app, check the release notes for a verified
+Developer ID build or build from reviewed source.
 
 ## Build From Source
 
@@ -391,6 +403,14 @@ Package a release zip:
 ```bash
 ./script/package.sh
 ```
+
+The default package is ad-hoc signed. On a Mac with a Developer ID Application
+certificate and a stored `notarytool` Keychain profile, set
+`DEVELOPER_ID_APPLICATION` to the full certificate name and `NOTARY_PROFILE`
+to the profile name. Run `./script/package.sh --notarize` to sign the helper
+and app, submit the archive to Apple, staple the ticket and verify Gatekeeper
+acceptance after extracting the finished ZIP. Use the versioned ZIP printed by
+a successful run. The automated tag workflow builds its own ad-hoc ZIP.
 
 Regenerate the icon:
 

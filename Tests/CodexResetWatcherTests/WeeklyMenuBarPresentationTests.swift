@@ -5,6 +5,22 @@ import XCTest
 
 final class WeeklyMenuBarPresentationTests: XCTestCase {
     @MainActor
+    func testAccountBlockIsAnnouncedWithoutAttributingItToTheWeeklyLimit() {
+        let now = Date()
+        let window = UsageLimitDisplay(
+            id: "weekly", kind: .weekly, title: "Weekly limit",
+            window: UsageLimitWindow(usedPercent: 27, limitWindowSeconds: 604_800, resetAfterSeconds: nil, resetAt: nil),
+            limitReached: false)
+        let reading = WeeklyMenuBarPresentation.codex(
+            windows: [window], capturedAt: now, hasError: false, now: now, isBlocked: true)
+        XCTAssertEqual(reading.title, "73% | week")
+        XCTAssertTrue(reading.help.hasPrefix("Codex is blocked."))
+        let stale = WeeklyMenuBarPresentation.codex(
+            windows: [window], capturedAt: now, hasError: true, now: now, isBlocked: true)
+        XCTAssertTrue(stale.help.hasPrefix("Codex was blocked"))
+    }
+
+    @MainActor
     func testCodexFreshFailedOldAndExpiredReadings() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         func presentation(age: Double = 0, error: Bool = false, reset: Double? = nil) -> WeeklyMenuBarPresentation {
