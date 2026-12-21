@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-16
+Last updated: 2026-12-20
 
 ## Summary
 
@@ -29,7 +29,7 @@ v0.11.4: Claude limit resets and advice, provider selection
 Latest local release branch:
 
 ```text
-codex/watcher-polish
+codex/stream-deck-integration
 ```
 
 The v0.11.5 candidate adds manual and opt-in daily Sparkle checks against the
@@ -38,6 +38,9 @@ local signing. The first updater-enabled version requires a manual install.
 Settings shows the last verified check and a local release summary. The app
 also offers confirmed Claude Code helper replacement, steadier menu bar
 rotation and keyboard navigation between the Dashboard and Claude.
+The optional [Stream Deck plugin](StreamDeck/README.md) reads active usage
+through a local message port. CI builds the plugin and checks that the
+packaged Watcher still includes the v1 bridge.
 The candidate also aligns blocked and stale states, reset counts, alerts and
 retry timing across the menu and Dashboard. It adds short-screen menu layouts
 and an opt-in local notarization path. See the changelog for details.

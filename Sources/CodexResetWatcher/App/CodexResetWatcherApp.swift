@@ -100,6 +100,7 @@ struct CodexResetWatcherApp: App {
             WeeklyMenuBarLabel(store: store, claudeStore: claudeStore)
                 .onAppear {
                     appDelegate.showMainWindow = showMainWindow
+                    StreamDeckBridge.start(codex: store, claude: claudeStore)
                 }
                 .onReceive(claudeStore.$now) { now in
                     guard notifications.enabled else { return }

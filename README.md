@@ -228,6 +228,15 @@ Raw status-line input, transcripts, tokens, cookies, account IDs, and API keys
 are not stored. The terminal source makes no Claude network requests. Existing status-line
 commands continue to run under the user's original configuration.
 
+## Local Stream Deck display
+
+The optional plugin in `StreamDeck/` shows active Claude session and weekly
+capacity and Codex weekly capacity. Install the plugin before starting Watcher.
+Press a usage key to open the app. Missing readings stay unknown, old readings
+are marked and passed resets await a new check. See [privacy](PRIVACY.md)
+for the local message port boundary and [setup](StreamDeck/README.md) for
+installation and removal.
+
 ## Install
 
 1. Download the versioned zip asset from the latest GitHub release, for example

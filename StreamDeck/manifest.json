@@ -1,0 +1,159 @@
+{
+  "UUID": "com.devore07.watcher",
+  "Name": "Watcher & Mac",
+  "Author": "Local",
+  "Description": "Live Mac and Codex Reset Watcher keys.",
+  "Version": "1.0.0.0",
+  "Icon": "gauge",
+  "Category": "Watcher & Mac",
+  "CategoryIcon": "gauge",
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "6.6"
+  },
+  "OS": [
+    {
+      "Platform": "mac",
+      "MinimumVersion": "14"
+    }
+  ],
+  "CodePath": "WatcherKeys",
+  "Actions": [
+    {
+      "UUID": "com.devore07.watcher.cpu",
+      "Name": "CPU Load",
+      "Icon": "gauge",
+      "Tooltip": "Press to open Activity Monitor.",
+      "States": [
+        {
+          "Image": "gauge",
+          "ShowTitle": false
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "SupportedInMultiActions": false,
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.devore07.watcher.ram",
+      "Name": "Memory Used",
+      "Icon": "gauge",
+      "Tooltip": "Press to open Activity Monitor.",
+      "States": [
+        {
+          "Image": "gauge",
+          "ShowTitle": false
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "SupportedInMultiActions": false,
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.devore07.watcher.gpu",
+      "Name": "GPU Load",
+      "Icon": "gauge",
+      "Tooltip": "Press to open Activity Monitor.",
+      "States": [
+        {
+          "Image": "gauge",
+          "ShowTitle": false
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "SupportedInMultiActions": false,
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.devore07.watcher.net",
+      "Name": "Network Speed",
+      "Icon": "gauge",
+      "Tooltip": "Press to open Activity Monitor.",
+      "States": [
+        {
+          "Image": "gauge",
+          "ShowTitle": false
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "SupportedInMultiActions": false,
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.devore07.watcher.battery",
+      "Name": "Battery",
+      "Icon": "gauge",
+      "Tooltip": "Press to open Activity Monitor.",
+      "States": [
+        {
+          "Image": "gauge",
+          "ShowTitle": false
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "SupportedInMultiActions": false,
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.devore07.watcher.claude5",
+      "Name": "Claude · 5 hours",
+      "Icon": "gauge",
+      "Tooltip": "Remaining allowance and reset. Press to open Watcher.",
+      "States": [
+        {
+          "Image": "gauge",
+          "ShowTitle": false
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "SupportedInMultiActions": false,
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.devore07.watcher.claude7",
+      "Name": "Claude · Weekly",
+      "Icon": "gauge",
+      "Tooltip": "Remaining allowance and reset. Press to open Watcher.",
+      "States": [
+        {
+          "Image": "gauge",
+          "ShowTitle": false
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "SupportedInMultiActions": false,
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.devore07.watcher.codex7",
+      "Name": "ChatGPT / Codex · Weekly",
+      "Icon": "gauge",
+      "Tooltip": "Remaining allowance and reset. Press to open Watcher.",
+      "States": [
+        {
+          "Image": "gauge",
+          "ShowTitle": false
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "SupportedInMultiActions": false,
+      "UserTitleEnabled": false
+    }
+  ]
+}

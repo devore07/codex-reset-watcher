@@ -53,6 +53,16 @@ The app displays the active account label when Codex exposes one, plus plan
 type, rate-limit window percentages, reset timing, and reset-credit expiry data
 returned by Codex.
 
+## Optional Stream Deck display
+
+When the local `com.devore07.watcher.sdPlugin` is installed at launch, a
+read-only macOS message port in the login session returns remaining percentages,
+reset times and status flags for active Claude and Codex limits. Other processes
+in the same login session could request this limited information. No account
+identifiers, raw reports, credentials or error text are sent. The display does
+not initiate provider requests or save a report. Remove the plugin and restart
+Watcher to disable this port.
+
 ## Optional Claude Connection
 
 Claude is off until you connect it, and is read-only. There are two sources:
