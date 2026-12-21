@@ -47,12 +47,17 @@ final class UsageNotifications: ObservableObject {
     @Published var lowUsageEnabled: Bool { didSet { defaults.set(lowUsageEnabled, forKey: "notifyLowUsage") } }
     @Published var expiryEnabled: Bool { didSet { defaults.set(expiryEnabled, forKey: "notifyResetExpiry") } }
     @Published var threshold: Int { didSet { defaults.set(threshold, forKey: "notificationThreshold") } }
-    @Published private(set) var message: String?
+    @Published private var permissionDenied = false
+    @Published private var failureMessage: String?
+    var message: String? {
+        permissionDenied ? "Notifications are disabled in macOS. Allow them in System Settings to receive alerts." : failureMessage
+    }
     @Published private(set) var requestingPermission = false
     private let defaults: UserDefaults
     private let authorized: @MainActor () async -> Bool
     private let deliver: @MainActor (UsageAlert) async throws -> Void
     private var checking = false
+    private var permissionGeneration = UUID()
     private var sent: [String: Double]
 
     init(
@@ -88,11 +93,13 @@ final class UsageNotifications: ObservableObject {
 
     func setEnabled(_ value: Bool) async {
         guard !requestingPermission else { return }
+        permissionGeneration = UUID()
+        permissionDenied = false
+        failureMessage = nil
         if !value {
             enabled = false
             defaults.set(false, forKey: "notificationsEnabled")
             UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
-            message = nil
             return
         }
         requestingPermission = true
@@ -100,10 +107,20 @@ final class UsageNotifications: ObservableObject {
         do {
             enabled = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
             defaults.set(enabled, forKey: "notificationsEnabled")
-            message = enabled ? nil : "Notifications are disabled in macOS. Allow them in System Settings to enable alerts."
+            permissionDenied = !enabled
         } catch {
-            message = "Could not request notification permission. Try again from the packaged app."
+            failureMessage = "Could not request notification permission. Try again from the packaged app."
         }
+    }
+
+    @discardableResult
+    func refreshAuthorization() async -> Bool {
+        guard enabled || permissionDenied, !requestingPermission else { return false }
+        let generation = permissionGeneration
+        let allowed = await authorized()
+        guard !Task.isCancelled, generation == permissionGeneration else { return false }
+        permissionDenied = !allowed
+        return allowed
     }
 
     func check(codex: ResetCreditsStore, claude: ClaudeUsageStore, now: Date) async {
@@ -151,21 +168,21 @@ final class UsageNotifications: ObservableObject {
         guard enabled, !checking else { return }
         checking = true
         defer { checking = false }
-        sent = sent.filter { $0.value > now.timeIntervalSince1970 }
-        defaults.set(sent, forKey: "sentUsageAlerts")
-        guard await authorized() else {
-            message = "Notifications are disabled in macOS. Allow them in System Settings to receive alerts."
-            return
+        if sent.values.contains(where: { $0 <= now.timeIntervalSince1970 }) {
+            sent = sent.filter { $0.value > now.timeIntervalSince1970 }
+            defaults.set(sent, forKey: "sentUsageAlerts")
         }
+        guard alerts.contains(where: { $0.expiresAt > now && sent[$0.id] == nil }) else { return }
+        guard await refreshAuthorization() else { return }
         for alert in alerts where alert.expiresAt > now && sent[alert.id] == nil {
             guard enabled else { return }
             do {
                 try await deliver(alert)
                 sent[alert.id] = alert.expiresAt.timeIntervalSince1970
                 defaults.set(sent, forKey: "sentUsageAlerts")
-                message = nil
+                failureMessage = nil
             } catch {
-                message = "Could not deliver a notification. The watcher will retry while the reading is fresh."
+                failureMessage = "Could not deliver a notification. The watcher will retry while the reading is fresh."
                 return
             }
         }

@@ -23,6 +23,7 @@ final class ClaudeUsageStore: ObservableObject {
     @Published private(set) var configurationChanged = false
     @Published private(set) var errorMessage: String?
     @Published private(set) var setupMessage: String?
+    @Published private(set) var helperUpdateAvailable = false
     @Published private(set) var isConnecting = false
     @Published private(set) var now = Date()
     @Published var showingClaude = false
@@ -48,11 +49,17 @@ final class ClaudeUsageStore: ObservableObject {
     }
 
     let manager: ClaudeConnectionManager
+    private let bundledHelper: URL
     private var observation: ClaudeDirectoryObservation?
     private var clockTask: Task<Void, Never>?
 
-    init(manager: ClaudeConnectionManager = ClaudeConnectionManager(), desktopNow: @escaping () -> Date = Date.init) {
+    init(
+        manager: ClaudeConnectionManager = ClaudeConnectionManager(),
+        bundledHelper: URL = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ClaudeUsageBridge"),
+        desktopNow: @escaping () -> Date = Date.init
+    ) {
         self.manager = manager
+        self.bundledHelper = bundledHelper
         self.desktopNow = desktopNow
         let home = FileManager.default.homeDirectoryForCurrentUser
         configurationPath =
@@ -155,8 +162,10 @@ final class ClaudeUsageStore: ObservableObject {
         }
         do {
             let connection = try manager.connection()
+            let checkHelper = !connected || configurationChanged
             connected = connection?.enabled == true
             configurationChanged = connection.map { $0.enabled && !manager.isConfigured($0) } ?? false
+            if helperUpdateAvailable && (!connected || configurationChanged) { helperUpdateAvailable = false }
             guard connected else {
                 report = nil
                 errorMessage = nil
@@ -165,6 +174,15 @@ final class ClaudeUsageStore: ObservableObject {
             guard !configurationChanged else {
                 errorMessage = ClaudeConnectionError.configurationChanged.localizedDescription
                 return
+            }
+            // Compare only on entry to a configured terminal connection, never on each clock tick.
+            if checkHelper {
+                do {
+                    helperUpdateAvailable = try manager.helperNeedsUpdate(bundledHelper: bundledHelper)
+                } catch {
+                    setupMessage =
+                        (error as? ClaudeConnectionError)?.localizedDescription ?? "Could not check the Claude Code helper safely."
+                }
             }
             if !FileManager.default.fileExists(atPath: manager.reportURL.path), report == nil {
                 errorMessage = nil
@@ -271,7 +289,7 @@ final class ClaudeUsageStore: ObservableObject {
         defer { isConnecting = false }
         let executable = URL(fileURLWithPath: NSString(string: executablePath).expandingTildeInPath)
         let configuration = URL(fileURLWithPath: NSString(string: configurationPath).expandingTildeInPath)
-        let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ClaudeUsageBridge")
+        let helper = bundledHelper
         let manager = manager
         do {
             try await Task.detached {
@@ -284,6 +302,24 @@ final class ClaudeUsageStore: ObservableObject {
             setupMessage =
                 (error as? ClaudeConnectionError)?.localizedDescription
                 ?? "Could not connect Claude. Check the selected paths and their permissions."
+        }
+        reload()
+    }
+
+    func updateHelper() async {
+        guard helperUpdateAvailable, connected, !desktopEnabled, !configurationChanged, !isConnecting else { return }
+        isConnecting = true
+        defer { isConnecting = false }
+        do {
+            try await Task.detached { [manager, bundledHelper] in
+                try manager.updateHelper(bundledHelper: bundledHelper)
+            }.value
+            helperUpdateAvailable = false
+            setupMessage = "Claude Code helper updated. Your status line is unchanged."
+        } catch {
+            setupMessage =
+                (error as? ClaudeConnectionError)?.localizedDescription
+                ?? "Could not update the Claude Code helper. Check its file permissions."
         }
         reload()
     }

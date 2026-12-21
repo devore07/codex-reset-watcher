@@ -211,8 +211,10 @@ private struct CompactRemainingRow: View {
                 Spacer(minLength: CodexStyle.Spacing.tight)
                 Text(remaining.map { "\($0)%" } ?? "—")
                     .font(CodexStyle.Typography.summaryMetric).monospacedDigit()
+                    .accessibilityLabel(remaining.map { "\($0)% remaining" } ?? "Remaining capacity unknown")
             }
             LimitMeterView(label: "\(title) remaining", remainingPercent: remaining, tone: tone)
+                .accessibilityHidden(true)
             if let status {
                 Text(status).font(CodexStyle.Typography.caption).foregroundStyle(tone.foreground)
             }

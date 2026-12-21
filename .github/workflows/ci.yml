@@ -39,6 +39,9 @@ jobs:
       - name: Test
         run: swift test --jobs 1
 
+      - name: Build and check the optional Stream Deck plugin
+        run: bash StreamDeck/build.sh "$RUNNER_TEMP/watcher-keys"
+
       - name: Package app bundle
         run: ./script/package.sh
 
@@ -69,6 +72,8 @@ jobs:
           STRINGS_OUTPUT="$(mktemp)"
           trap 'rm -f "$STRINGS_OUTPUT"' EXIT
           strings -a "$APP_BINARY" > "$STRINGS_OUTPUT"
+          # Installed v1 plugins must still find the bridge after a Watcher update.
+          grep -Fq 'com.devore07.watcher.usage.v1.' "$STRINGS_OUTPUT"
           if grep -Eq "$SECRET_PATTERN" "$STRINGS_OUTPUT"; then
             echo "Packaged executable contains a possible secret or raw private payload" >&2
             exit 1

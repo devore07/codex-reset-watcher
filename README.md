@@ -44,23 +44,27 @@ Codex Reset Watcher is read-only. It does not redeem resets, reset usage, modify
 ## Settings and notifications
 
 Open **Settings** using the gear in the dropdown or **Command-comma** in the app.
+With the app active, press **Command-1** for the live Dashboard, **Command-2**
+for Claude subscription settings or **Command-R** to refresh.
 Turn off **General → Show Dock icon** to keep the watcher in the menu bar while
 hiding it from the Dock and Command-Tab. The choice applies immediately and is
 remembered after restart; it defaults to on. Use the menu dropdown's **Open**,
 gear, and **Quit** controls while the Dock icon is hidden. Closing the desktop
 window keeps the watcher running.
 
-**Launch at login** uses macOS Login Items and is off until you enable it. Keep
+**General → Launch at login** uses macOS Login Items and is off until you enable it. Keep
 the app in a stable location, such as `/Applications`; if approval is required,
 Settings links to macOS Login Items and shows the pending state.
 
 **Enable notifications** is off by default and asks macOS permission only when
-you turn it on. Choose low-capacity alerts at 10%, 20% (default), or 25% remaining,
+you turn it on. This reveals options for low-capacity alerts at 10%, 20% (default), or 25% remaining,
 and/or a warning when a banked Codex reset expires within 24 hours. Alerts are
 local and silent, and run only while the watcher is open. Low-capacity alerts
 cover known Codex 5-hour/weekly and Claude overall windows, including the first
 fresh reading already below the threshold. They exclude cached snapshots,
 failed/old readings, passed resets, generic windows and model-specific limits.
+Opening or returning to Settings refreshes the macOS permission status for
+enabled alerts or a previous denial. This check does not request permission.
 
 Terminal Claude readings become old after five minutes. Codex and Claude
 Desktop allow one extra minute for the next five-minute poll to finish.
@@ -167,6 +171,8 @@ reset times, and when a local report was received. The menu-bar title alternates
 Codex and connected Claude weekly capacity, or holds one when **Settings → Menu
 bar** says so, which also hides the other in the dropdown. They appear as separate groups in
 the dropdown; select **Claude subscription** in the desktop sidebar for setup.
+When alternating, the menu bar reserves space for the wider of the two current
+readings. Holding one provider or disconnecting Claude stops the rotation timer.
 
 **Terminal Claude Code 2.1.251 or later is required. The Claude desktop Code tab
 does not supply this status-line feed.** You can use the terminal alongside
@@ -208,13 +214,28 @@ command recovery metadata remain so already-running sessions can continue
 forwarding to the previous command; the watcher does not read login information. To remove
 these files entirely, first close terminal sessions and remove any project-level
 references to the helper, then delete the dedicated Claude support directory.
-After an app upgrade, disconnect and reconnect to install its updated helper.
+
+When the watcher opens a configured terminal connection, it compares the installed
+helper with the bundled copy. If the helper is missing or differs, select
+**Review helper update** on the Dashboard, then **Update Helper** in Claude
+subscription settings. The watcher rechecks the status-line command and replaces
+only the helper. Your settings and current usage report stay in place. If you
+replaced the command yourself, the watcher leaves it alone.
 
 Only percentages, reset times, a receipt timestamp, a startup-waiting flag, and a schema version are
 stored in `usage.json`, with private permissions and serialized atomic writes.
 Raw status-line input, transcripts, tokens, cookies, account IDs, and API keys
 are not stored. The terminal source makes no Claude network requests. Existing status-line
 commands continue to run under the user's original configuration.
+
+## Local Stream Deck display
+
+The optional plugin in `StreamDeck/` shows active Claude session and weekly
+capacity and Codex weekly capacity. Install the plugin before starting Watcher.
+Press a usage key to open the app. Missing readings stay unknown, old readings
+are marked and passed resets await a new check. See [privacy](PRIVACY.md)
+for the local message port boundary and [setup](StreamDeck/README.md) for
+installation and removal.
 
 ## Install
 
@@ -238,6 +259,10 @@ Choose **Check for Updates…** in the application menu or open **Settings →
 Updates** from the menu bar gear. **Check daily** starts off. Enabling it
 allows background checks while the watcher is running. To update, choose
 **Install Update**, then **Install and Relaunch** when you're ready.
+
+**Last successful check** shows the last time the watcher verified a signed
+release feed from this fork. A failed check leaves the previous time intact.
+**What’s New** summarizes the installed version and works offline.
 
 The app uses [Sparkle](https://sparkle-project.org/) to verify the signed
 release feed and ZIP. It accepts newer stable releases from this fork only.

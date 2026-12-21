@@ -16,6 +16,32 @@ final class ClaudeUsageStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testTerminalHelperUpdateRequiresConfirmationAndRechecksStatusLine() async throws {
+        let (manager, config, helper) = try fixture()
+        try manager.connect(configurationDirectory: config, bundledHelper: helper, version: "2.1.251")
+        let revision = Data("#!/bin/sh\nexit 1\n".utf8)
+        try revision.write(to: helper)
+        let store = ClaudeUsageStore(manager: manager, bundledHelper: helper)
+        store.reload()
+        XCTAssertTrue(store.helperUpdateAvailable)
+        XCTAssertNotEqual(try Data(contentsOf: manager.helperURL), revision)
+        await store.updateHelper()
+        XCTAssertFalse(store.helperUpdateAvailable)
+        XCTAssertEqual(try Data(contentsOf: manager.helperURL), revision)
+        try FileManager.default.removeItem(at: manager.helperURL)
+        store.reload()
+        XCTAssertFalse(store.helperUpdateAvailable, "Ordinary refreshes should not recompare binaries")
+        let restarted = ClaudeUsageStore(manager: manager, bundledHelper: helper)
+        restarted.reload()
+        XCTAssertTrue(restarted.helperUpdateAvailable)
+        try Data("{}".utf8).write(to: config.appendingPathComponent("settings.json"))
+        await restarted.updateHelper()
+        XCTAssertTrue(restarted.configurationChanged)
+        XCTAssertFalse(restarted.helperUpdateAvailable)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: manager.helperURL.path))
+    }
+
+    @MainActor
     func testConnectionWaitingPartialOldAndMissingReports() async throws {
         let (manager, config, helper) = try fixture()
         let store = ClaudeUsageStore(manager: manager)

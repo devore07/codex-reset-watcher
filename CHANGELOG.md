@@ -2,6 +2,17 @@
 
 ## v0.11.5
 
+- Add optional Stream Deck keys for Codex weekly and Claude five-hour and
+  weekly capacity, reset times and Mac hardware readings. The plugin stays
+  installed separately when Watcher updates.
+- Keep the menu bar steady as providers alternate. Use Command-1 for the
+  Dashboard and Command-2 for Claude. Improve VoiceOver labels and contrast.
+- Group startup controls in General. Show the last verified update check
+  and a short summary of changes in the installed version.
+- Detect a missing or changed Claude Code helper. Update it in place with
+  one click, preserving the status line and usage report.
+- Skip idle rotation, duplicate refresh work and unnecessary notification
+  permission checks and preference writes.
 - Add **Check for Updates…** and an optional daily check for signed stable
   releases from this fork. Installation and relaunch require confirmation.
 - Show account-wide Codex blocks next to usage. Mark old readings and hide

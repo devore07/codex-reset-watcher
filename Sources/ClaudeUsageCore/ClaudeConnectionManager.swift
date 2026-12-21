@@ -5,6 +5,7 @@ public struct ClaudeConnectionManager: Sendable {
     public var reportURL: URL { directory.appendingPathComponent("usage.json") }
     public var helperURL: URL { directory.appendingPathComponent("ClaudeUsageBridge") }
     private var stateURL: URL { directory.appendingPathComponent("connection.json") }
+    private var wrapperCommand: String { "\(Self.shellQuote(helperURL.path)) --directory \(Self.shellQuote(directory.path))" }
 
     public static var defaultDirectory: URL {
         FileManager.default.homeDirectoryForCurrentUser
@@ -41,9 +42,34 @@ public struct ClaudeConnectionManager: Sendable {
         return line["type"] as? String == "command" && line["command"] as? String == connection.wrapperCommand
     }
 
+    private func validateBundleHelper(_ helper: URL) throws {
+        let files = FileManager.default
+        guard let attributes = try? files.attributesOfItem(atPath: helper.path),
+            attributes[.type] as? FileAttributeType == .typeRegular,
+            (attributes[.size] as? NSNumber)?.intValue ?? 0 > 0, files.isExecutableFile(atPath: helper.path)
+        else { throw ClaudeConnectionError.missingHelper }
+    }
+
+    public func helperNeedsUpdate(bundledHelper: URL) throws -> Bool {
+        guard let state = try connection(), state.wrapperCommand == wrapperCommand, isConfigured(state) else {
+            throw ClaudeConnectionError.configurationChanged
+        }
+        try validateBundleHelper(bundledHelper)
+        guard try ClaudePrivateFiles.hasPrivateHelper(at: helperURL) else { return true }
+        return !FileManager.default.contentsEqual(atPath: helperURL.path, andPath: bundledHelper.path)
+    }
+
+    public func updateHelper(bundledHelper: URL) throws {
+        try ClaudePrivateFiles.withLock(in: directory) {
+            // Recheck the live status line after confirmation. Never rewrite settings or recovery metadata.
+            guard try helperNeedsUpdate(bundledHelper: bundledHelper) else { return }
+            try ClaudePrivateFiles.atomicWrite(Data(contentsOf: bundledHelper), to: helperURL, mode: 0o700)
+        }
+    }
+
     public func connect(configurationDirectory: URL, bundledHelper: URL, version: String) throws {
         guard Self.supports(version: version) else { throw ClaudeConnectionError.unsupportedVersion }
-        guard FileManager.default.isExecutableFile(atPath: bundledHelper.path) else { throw ClaudeConnectionError.missingHelper }
+        try validateBundleHelper(bundledHelper)
         let settingsURL = configurationDirectory.standardizedFileURL.appendingPathComponent("settings.json")
         try ClaudePrivateFiles.withLock(in: directory) {
             let existing = try connection()
@@ -60,7 +86,7 @@ public struct ClaudeConnectionManager: Sendable {
                     throw ClaudeConnectionError.invalidSettings
                 }
             }
-            let wrapper = "\(Self.shellQuote(helperURL.path)) --directory \(Self.shellQuote(directory.path))"
+            let wrapper = wrapperCommand
             let alreadyWrapped = previousObject?["command"] as? String == wrapper
             if let existing, existing.enabled && !alreadyWrapped {
                 throw ClaudeConnectionError.configurationChanged

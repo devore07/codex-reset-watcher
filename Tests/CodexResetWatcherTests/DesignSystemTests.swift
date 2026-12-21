@@ -56,6 +56,7 @@ final class DesignSystemTests: XCTestCase {
         for color in darkText {
             XCTAssertGreaterThanOrEqual(contrastRatio(color, darkSurface), 4.5)
         }
+        XCTAssertGreaterThanOrEqual(contrastRatio(CodexPalette.Reference.lightMutedText, 0xEFEEEC), 4.5)
     }
 
     func testStatusTextAndMeterColorsStaySeparate() {
