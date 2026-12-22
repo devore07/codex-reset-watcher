@@ -2,6 +2,8 @@
 
 ## v0.11.5
 
+- In **Settings → Menu bar**, turn on **Show only the icon and percentage left**
+  for a shorter weekly status. The full label remains the default.
 - Add optional Stream Deck keys for Codex weekly and Claude five-hour and
   weekly capacity, reset times and Mac hardware readings. The plugin stays
   installed separately when Watcher updates.

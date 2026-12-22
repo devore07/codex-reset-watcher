@@ -3,8 +3,18 @@ import Foundation
 
 @MainActor
 struct WeeklyMenuBarPresentation {
-    let title: String
+    static let percentageOnlyKey = "menuBarPercentageOnly"
+
+    let provider: String
+    let percentage: String
+    let resetCue: String
     let help: String
+
+    var title: String { "\(percentage) | \(resetCue)" }
+
+    func label(percentageOnly: Bool) -> String {
+        percentageOnly ? percentage : "\(provider) \(title)"
+    }
 
     static func codex(
         windows: [UsageLimitDisplay], capturedAt: Date?, hasError: Bool, now: Date, isBlocked: Bool = false
@@ -14,10 +24,12 @@ struct WeeklyMenuBarPresentation {
         guard let weekly = windows.first(where: { $0.kind == .weekly }),
             let remaining = weekly.remainingPercent
         else {
-            return Self(title: "--% | week", help: block + "Codex weekly usage is unavailable.")
+            return Self(provider: "Codex", percentage: "--%", resetCue: "week", help: block + "Codex weekly usage is unavailable.")
         }
         if weekly.window.hasExpired(at: now) {
-            return Self(title: "--% | updating", help: block + "Codex weekly reset time has passed. Awaiting updated usage.")
+            return Self(
+                provider: "Codex", percentage: "--%", resetCue: "updating",
+                help: block + "Codex weekly reset time has passed. Awaiting updated usage.")
         }
         let reset =
             weekly.window.resetDate
@@ -25,7 +37,7 @@ struct WeeklyMenuBarPresentation {
         let cue = reset.map { DateFormatting.weekdayName($0) } ?? "week"
         let timing = reset.map { "Resets \(DateFormatting.weekdayCompact($0))." } ?? "Reset time unavailable."
         return Self(
-            title: "\(remaining)%\(old ? "*" : "") | \(cue)",
+            provider: "Codex", percentage: "\(remaining)%\(old ? "*" : "")", resetCue: cue,
             help: block + "Codex weekly: \(remaining)% remaining. \(timing) \(DateFormatting.usageUpdated(capturedAt, old: old))"
                 + (old ? " * Last reported; this reading is old or the latest check failed." : ""))
     }
@@ -33,12 +45,12 @@ struct WeeklyMenuBarPresentation {
     static func claude(report: ClaudeUsageReport?, hasError: Bool, now: Date) -> Self {
         guard let window = report?.sevenDay, let remaining = window.remainingPercentage else {
             return Self(
-                title: "Claude --% | week",
+                provider: "Claude", percentage: "--%", resetCue: "week",
                 help: "Claude weekly usage is unavailable. Open the dashboard for connection and report details.")
         }
         if window.hasExpired(at: now) {
             return Self(
-                title: "Claude --% | updating",
+                provider: "Claude", percentage: "--%", resetCue: "updating",
                 help: "Claude weekly reset time has passed. Awaiting updated usage from the selected source.")
         }
         let old = hasError || report?.isOld(at: now) == true
@@ -47,7 +59,7 @@ struct WeeklyMenuBarPresentation {
         let timing = window.resetDate.map { "Resets \(DateFormatting.weekdayCompact($0))." } ?? "Reset time unavailable."
         let receipt = report.map { "Received \(DateFormatting.weekdayCompact($0.receiptDate))." } ?? ""
         return Self(
-            title: "Claude \(percent)%\(old ? "*" : "") | \(reset)",
+            provider: "Claude", percentage: "\(percent)%\(old ? "*" : "")", resetCue: reset,
             help:
                 "Claude weekly: \(percent)% remaining. \(timing) \(receipt)\(old ? " * Last reported; this reading is old or the latest check failed." : "")"
         )

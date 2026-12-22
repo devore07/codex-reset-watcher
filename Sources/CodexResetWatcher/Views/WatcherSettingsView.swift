@@ -6,6 +6,7 @@ struct WatcherSettingsView: View {
     @ObservedObject var updates: AppUpdates
     @AppStorage(AppDelegate.showDockIconKey) private var showDockIcon = true
     @AppStorage(MenuBarProvider.key) private var menuBarProvider = MenuBarProvider.alternate
+    @AppStorage(WeeklyMenuBarPresentation.percentageOnlyKey) private var percentageOnly = false
     @State private var loginStatus = SMAppService.mainApp.status
     @State private var loginError: String?
     @State private var showingChanges = false
@@ -37,6 +38,7 @@ struct WatcherSettingsView: View {
                     menuBarProvider == .alternate
                         ? "Switches every 10 seconds when Claude is connected."
                         : "The dashboard still shows both providers.")
+                Toggle("Show only the icon and percentage left", isOn: $percentageOnly)
             }
             Section("Notifications") {
                 Toggle(

@@ -28,16 +28,19 @@ Codex usage limits and reset credits. Keep changes scoped to that product.
   handling partial-data-friendly.
 - The menu bar alternates Codex and connected Claude weekly usage every 10 seconds,
   using OpenAI knot/Claude starburst template images, service names, percentages
-  and reset weekdays.
+  and reset weekdays by default. Settings > Menu bar can show just the icon
+  and weekly percentage. In that mode use `--%` for missing or expired
+  readings and preserve full help and VoiceOver details.
   Stay on Codex when Claude is disconnected. Keep rotation independent of refresh.
   Settings > Menu bar can hold Codex or Claude instead of alternating; a held
   provider stays even without a reading. The dropdown hides the
   other provider; the desktop dashboard still shows both.
-  Both providers' old/failed readings append `*`; passed resets show `--% | updating`.
+  Both providers' old/failed readings append `*`. Full labels show
+  `--% | updating` after a reset.
   Never substitute banked reset counts, account labels, five-hour or Fable data.
 - There is temporarily no menu-title metric selector while Codex does not return
-  the former 5-hour window. If weekly reset timing is missing, use `week`; if
-  weekly data is unavailable, show `--% | week`. Do not use 5-hour,
+  the former 5-hour window. Full labels use `week` for missing reset timing
+  and `--% | week` for unavailable weekly usage. Do not use 5-hour,
   generic/unclassified, or reset-credit data as a current title fallback.
 - Use an explicit SwiftUI `HStack` label for `MenuBarExtra`; a `Label` can
   collapse to icon-only in the real macOS menu bar even when the title string
