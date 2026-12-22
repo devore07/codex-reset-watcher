@@ -56,10 +56,12 @@ open "dist/Codex Reset Watcher.app"
   Set `CODEX_UI_TEST_OUTPUT` to an existing temporary directory to inspect
   native test renders. Confirm actual provider marks, materials, control bounds
   and Light/Dark appearance in the packaged app as well.
-- Confirm the compact macOS menu bar title shows weekly percentage plus reset
-  weekday. Missing weekly data must show `--% | week`, never a 5-hour value or
-  reset count; the dropdown must not expose a metric selector during the
-  temporary weekly-only phase.
+- Confirm the default menu bar title shows weekly percentage plus reset
+  weekday. Toggle **Show only the icon and percentage left** in Settings and
+  verify both providers, rotation width and persistence after relaunch.
+  Missing weekly data must show `--% | week` or just `--%` in the shorter format.
+  Never substitute a 5-hour value or reset count. Keep the metric selector
+  out of the dropdown during the weekly-only phase.
 - Keep release zips versioned. Do not upload wildcard or stale `dist/` artifacts.
 
 ## Sign and publish a stable update

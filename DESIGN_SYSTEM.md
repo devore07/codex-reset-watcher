@@ -108,10 +108,12 @@ the visual priority.
   account label line, and one cached/active/stale detail line. Put dense metrics
   in the detail pane, not the sidebar.
 - Keep the menu bar weekly, alternating Codex and connected Claude every 10
-  seconds. Use the OpenAI knot/Claude starburst template image and service name with the percentage
-  and reset weekday. Missing timing uses `week`; missing weekly data uses `--%`.
-  Both providers' old/failed readings carry `*` with an explanatory tooltip; passed resets
-  show `--% | updating`. Keep reset counts and account labels out of the title.
+  seconds. Show the provider mark, service name, remaining percentage and
+  reset weekday by default. Missing timing uses `week` and passed resets show
+  `--% | updating`. The shorter option shows only the mark and percentage,
+  using `--%` for missing or expired readings. Keep `*` on old or failed
+  readings and retain full tooltip and VoiceOver details in both formats.
+  Keep reset counts and account labels out of the title.
   Reserve the wider reading's actual menu-font width only while rotating.
   Keep spacing characters out of VoiceOver and help text. Verify width in the
   native status item because it can ignore SwiftUI layout frames.
@@ -158,8 +160,9 @@ CONFIGURATION=release ./script/build_and_run.sh --verify
 
 Then open the real macOS menu bar dropdown and check:
 
-- the status title shows the weekly percentage and reset weekday
-- missing weekly data shows `--% | week`, never a reset count or 5-hour value
+- the default title shows the weekly percentage and reset weekday
+- the shorter option shows only the icon and percentage and persists after relaunch
+- missing weekly data shows `--% | week` or just `--%` in the shorter format
 - the dropdown hugs its content with no large blank bands above or below
 - the section order matches the documented menu order
 - both usage rows are visible without truncating the important reset timing

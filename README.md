@@ -14,10 +14,10 @@ It reads your existing local Codex Desktop login from `~/.codex/auth.json`, call
 - current weekly usage remaining
 - usage bars that turn green, amber, or red based on remaining capacity
 - weekly menu bar status alternating every 10 seconds between Codex and connected
-  Claude, with a OpenAI knot/Claude starburst service symbol, service name, remaining capacity
+  Claude, with the provider icon, service name, remaining capacity
   and reset weekday (for example `Codex 57% | Sunday` or `Claude 80% | Monday`)
-- an asterisk after either provider’s percentage marks an old or failed reading; hover for
-  the exact reset and receipt time. Passed resets show `--% | updating`.
+- an asterisk after either provider’s percentage marks an old or failed reading.
+  Hover for reset and receipt times. Full labels show `--% | updating` after a reset.
   Without a Claude connection, the menu bar stays on Codex.
 - a natural-height dropdown that shows the earliest expirations first. Use
   **Show all** for additional resets and **View all** for multiple Fable limits.
@@ -51,6 +51,11 @@ hiding it from the Dock and Command-Tab. The choice applies immediately and is
 remembered after restart; it defaults to on. Use the menu dropdown's **Open**,
 gear, and **Quit** controls while the Dock icon is hidden. Closing the desktop
 window keeps the watcher running.
+
+Turn on **Menu bar → Show only the icon and percentage left** to hide the
+provider name and reset day. Hover for details. This setting takes effect
+immediately and stays on after restart. It works with either provider or
+with **Alternate** and leaves the dropdown layout unchanged.
 
 **General → Launch at login** uses macOS Login Items and is off until you enable it. Keep
 the app in a stable location, such as `/Applications`; if approval is required,
@@ -385,11 +390,11 @@ the screen height or wrapped in a forced-height viewport. Its section order is
 by the nudge. Cached snapshots remain available in the full desktop app and are
 not repeated in the menu dropdown.
 
-The compact macOS menu bar title shows the live weekly remaining percentage and
-reset weekday, for example `57% | Sunday`. There is no display-metric selector
-while Codex is not returning the former 5-hour window. Missing reset timing uses
-`week`, and missing weekly data uses `--% | week`; banked reset counts never
-replace the weekly status.
+The default menu bar title shows the weekly percentage left and reset weekday,
+for example `Codex 57% | Sunday`. Missing timing uses `week`. The shorter
+title shows the provider icon and `57%`, or `--%` if weekly data is missing
+or the reset has passed. Both formats mark old readings with `*` and keep
+banked reset counts out of the title.
 
 The former Week/5h display design is intentionally preserved for a future
 return of the 5-hour limit. See [MENU_BAR_DISPLAY_PLAN.md](MENU_BAR_DISPLAY_PLAN.md).

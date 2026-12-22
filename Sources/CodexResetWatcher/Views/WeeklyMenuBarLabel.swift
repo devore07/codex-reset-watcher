@@ -7,6 +7,7 @@ struct WeeklyMenuBarLabel: View {
     @State private var claudeTurn = false
 
     @AppStorage(MenuBarProvider.key) private var provider = MenuBarProvider.alternate
+    @AppStorage(WeeklyMenuBarPresentation.percentageOnlyKey) private var percentageOnly = false
 
     private var claude: WeeklyMenuBarPresentation {
         .claude(
@@ -19,10 +20,10 @@ struct WeeklyMenuBarLabel: View {
         let rotating = provider == .alternate && claudeStore.connected
         let showingClaude = provider.showsClaude(turn: claudeTurn, connected: claudeStore.connected)
         let reading = showingClaude ? claude : codex
-        let title = showingClaude ? reading.title : "Codex \(reading.title)"
-        let alternate = rotating ? (showingClaude ? "Codex \(codex.title)" : claude.title) : nil
+        let title = reading.label(percentageOnly: percentageOnly)
+        let alternate = rotating ? (showingClaude ? codex : claude).label(percentageOnly: percentageOnly) : nil
         let help = reading.help + (rotating ? " Alternates providers every 10 seconds." : "")
-        let symbol = showingClaude ? "" : store.statusSymbolName
+        let symbol = showingClaude || percentageOnly ? "" : store.statusSymbolName
         HStack(spacing: 4) {
             Image(nsImage: showingClaude ? ProviderMark.claude : ProviderMark.codex)
                 .renderingMode(.template)
@@ -32,7 +33,7 @@ struct WeeklyMenuBarLabel: View {
             Text(Self.menuTitle(title, alternatingWith: alternate)).monospacedDigit()
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(showingClaude ? "Claude weekly usage" : "Codex weekly usage")
+        .accessibilityLabel("\(reading.provider) weekly usage")
         .accessibilityValue(help)
         .help(help)
         .onAppear {

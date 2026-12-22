@@ -9,14 +9,17 @@ window. Until that changes:
   with Codex. It stays on Codex when Claude is disconnected.
 - Settings > Menu bar can hold Codex or Claude instead of alternating,
   which also hides the other provider in the dropdown.
-- Use the OpenAI knot for Codex and the Claude starburst for Claude, plus the
-  service name: `Codex 57% | Sunday`, `Claude 80% | Monday`.
+- Use the OpenAI knot for Codex and the Claude starburst for Claude. Default
+  labels include the service name and reset day, as in `Codex 57% | Sunday`.
+- **Show only the icon and percentage left** keeps the icon and `57%` in
+  the menu bar. Keep the old-reading marker and full tooltip. Use `--%` for
+  missing or expired readings. This choice is independent of provider selection.
 - Claude uses only its overall weekly window. Old/failed observations append `*`
   to the percentage; the tooltip explains that marker and gives exact reset and
-  receipt times. Passed resets show `Claude --% | updating`.
+  receipt times. Full labels show `Claude --% | updating` after a reset.
 - Rotation is presentation only; it never triggers network refreshes.
-- If the reset weekday is unavailable, use `57% | week`.
-- If weekly usage is unavailable, use `--% | week`.
+- Full labels use `57% | week` when timing is missing and `--% | week` when
+  the weekly reading is unavailable.
 - Banked reset counts never replace the usage title.
 - The dropdown has no Week/5h selector; Display settings contains Appearance.
 - The weekly limit row is the highlighted menu-bar source.

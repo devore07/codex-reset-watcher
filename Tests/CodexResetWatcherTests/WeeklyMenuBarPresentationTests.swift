@@ -13,6 +13,8 @@ final class WeeklyMenuBarPresentationTests: XCTestCase {
             ("Codex --% | week", "Claude 100% | Saturday"),
             ("Codex 100%* | Wednesday", "Claude --% | week"),
             ("Codex --% | updating", "Claude 0% | Thursday"),
+            ("7%", "100%*"),
+            ("--%", "85%"),
         ] {
             for (title, other) in [(codex, claude), (claude, codex)] {
                 XCTAssertEqual(WeeklyMenuBarLabel.menuTitle(title, alternatingWith: nil), title)
@@ -33,6 +35,7 @@ final class WeeklyMenuBarPresentationTests: XCTestCase {
         let reading = WeeklyMenuBarPresentation.codex(
             windows: [window], capturedAt: now, hasError: false, now: now, isBlocked: true)
         XCTAssertEqual(reading.title, "73% | week")
+        XCTAssertEqual(reading.label(percentageOnly: true), "73%")
         XCTAssertTrue(reading.help.hasPrefix("Codex is blocked."))
         let stale = WeeklyMenuBarPresentation.codex(
             windows: [window], capturedAt: now, hasError: true, now: now, isBlocked: true)
@@ -50,16 +53,22 @@ final class WeeklyMenuBarPresentationTests: XCTestCase {
             return .codex(windows: [window], capturedAt: now.addingTimeInterval(-age), hasError: error, now: now)
         }
         XCTAssertEqual(presentation().title, "75% | week")
+        XCTAssertEqual(presentation().label(percentageOnly: false), "Codex 75% | week")
+        XCTAssertEqual(presentation().label(percentageOnly: true), "75%")
         XCTAssertEqual(presentation(age: 359).title, "75% | week")
         for value in [presentation(age: 360), presentation(error: true)] {
             XCTAssertEqual(value.title, "75%* | week")
+            XCTAssertEqual(value.label(percentageOnly: true), "75%*")
             XCTAssertTrue(value.help.contains("Last updated"))
             XCTAssertTrue(value.help.contains("Last reported"))
         }
         XCTAssertEqual(presentation(reset: now.timeIntervalSince1970).title, "--% | updating")
+        XCTAssertEqual(presentation(reset: now.timeIntervalSince1970).label(percentageOnly: true), "--%")
         XCTAssertEqual(presentation(error: true, reset: now.timeIntervalSince1970 - 1).title, "--% | updating")
         XCTAssertTrue(presentation(reset: now.timeIntervalSince1970 + 3600).title.hasPrefix("75% | "))
-        XCTAssertEqual(WeeklyMenuBarPresentation.codex(windows: [], capturedAt: now, hasError: false, now: now).title, "--% | week")
+        let missing = WeeklyMenuBarPresentation.codex(windows: [], capturedAt: now, hasError: false, now: now)
+        XCTAssertEqual(missing.label(percentageOnly: false), "Codex --% | week")
+        XCTAssertEqual(missing.label(percentageOnly: true), "--%")
     }
 
     func testHeldProviderNeverSwitches() {
@@ -93,7 +102,8 @@ final class WeeklyMenuBarPresentationTests: XCTestCase {
             fiveHour: ClaudeUsageWindow(usedPercentage: 99, resetsAt: reset.timeIntervalSince1970 + 100),
             sevenDay: ClaudeUsageWindow(usedPercentage: 24.2, resetsAt: reset.timeIntervalSince1970))
         let value = WeeklyMenuBarPresentation.claude(report: report, hasError: false, now: now)
-        XCTAssertEqual(value.title, "Claude 75% | \(DateFormatting.weekdayName(reset))")
+        XCTAssertEqual(value.label(percentageOnly: false), "Claude 75% | \(DateFormatting.weekdayName(reset))")
+        XCTAssertEqual(value.label(percentageOnly: true), "75%")
         XCTAssertTrue(value.help.contains(DateFormatting.weekdayCompact(reset)))
     }
 
@@ -104,8 +114,13 @@ final class WeeklyMenuBarPresentationTests: XCTestCase {
         let report = ClaudeUsageReport(
             receivedAt: now, fiveHour: window, sevenDay: nil,
             fableWeekly: [ClaudeFableWindow(model: .fable, window: window)])
-        XCTAssertEqual(WeeklyMenuBarPresentation.claude(report: report, hasError: false, now: now).title, "Claude --% | week")
-        XCTAssertEqual(WeeklyMenuBarPresentation.claude(report: nil, hasError: true, now: now).title, "Claude --% | week")
+        for value in [
+            WeeklyMenuBarPresentation.claude(report: report, hasError: false, now: now),
+            WeeklyMenuBarPresentation.claude(report: nil, hasError: true, now: now),
+        ] {
+            XCTAssertEqual(value.label(percentageOnly: false), "Claude --% | week")
+            XCTAssertEqual(value.label(percentageOnly: true), "--%")
+        }
     }
 
     @MainActor
@@ -114,11 +129,14 @@ final class WeeklyMenuBarPresentationTests: XCTestCase {
         let report = ClaudeUsageReport(receivedAt: now, fiveHour: nil, sevenDay: ClaudeUsageWindow(usedPercentage: 0, resetsAt: nil))
         for (error, date) in [(true, now), (false, now.addingTimeInterval(300))] {
             let value = WeeklyMenuBarPresentation.claude(report: report, hasError: error, now: date)
-            XCTAssertEqual(value.title, "Claude 100%* | week")
+            XCTAssertEqual(value.label(percentageOnly: false), "Claude 100%* | week")
+            XCTAssertEqual(value.label(percentageOnly: true), "100%*")
             XCTAssertTrue(value.help.contains("Last reported"))
             XCTAssertTrue(value.help.contains(DateFormatting.weekdayCompact(now)))
         }
-        XCTAssertEqual(WeeklyMenuBarPresentation.claude(report: report, hasError: false, now: now).title, "Claude 100% | week")
+        let fresh = WeeklyMenuBarPresentation.claude(report: report, hasError: false, now: now)
+        XCTAssertEqual(fresh.label(percentageOnly: false), "Claude 100% | week")
+        XCTAssertEqual(fresh.label(percentageOnly: true), "100%")
     }
 
     @MainActor
@@ -129,7 +147,8 @@ final class WeeklyMenuBarPresentationTests: XCTestCase {
             receivedAt: now, fiveHour: nil,
             sevenDay: ClaudeUsageWindow(usedPercentage: 0, resetsAt: now.timeIntervalSince1970))
         let value = WeeklyMenuBarPresentation.claude(report: report, hasError: false, now: now)
-        XCTAssertEqual(value.title, "Claude --% | updating")
+        XCTAssertEqual(value.label(percentageOnly: false), "Claude --% | updating")
+        XCTAssertEqual(value.label(percentageOnly: true), "--%")
         XCTAssertTrue(value.help.contains("Awaiting updated usage"))
     }
 }

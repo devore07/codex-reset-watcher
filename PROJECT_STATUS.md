@@ -1,6 +1,6 @@
 # Project Status
 
-Last updated: 2026-12-20
+Last updated: 2026-12-21
 
 ## Summary
 
@@ -26,10 +26,10 @@ Latest tracked release state:
 v0.11.4: Claude limit resets and advice, provider selection
 ```
 
-Latest local release branch:
+Latest local feature branch:
 
 ```text
-codex/stream-deck-integration
+codex/menu-bar-percentage
 ```
 
 The v0.11.5 candidate adds manual and opt-in daily Sparkle checks against the
@@ -210,9 +210,10 @@ README, CHANGELOG and AGENTS; the summary above supersedes historical status.
 - Keep the app open source.
 - Do not add telemetry or analytics.
 - Do not redeem resets or mutate Codex account state.
-- Keep the current menu bar title weekly: percentage plus reset weekday. Use
-  `week` when reset timing is missing and `--% | week` when weekly data is
-  unavailable. Never use reset-credit or generic data as a title fallback.
+- Keep both menu bar formats weekly. The default includes the provider name
+  and reset weekday. The saved shorter format shows the icon and percentage
+  alone, with `--%` for missing or expired readings. Never substitute reset
+  counts or generic usage data.
 - Keep the 5-hour selector dormant, not forgotten. Preserve its decoder,
   snapshot fields, and nudge logic, and follow `MENU_BAR_DISPLAY_PLAN.md` when
   Codex reliably returns the 5-hour window again.
